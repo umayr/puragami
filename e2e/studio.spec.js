@@ -23,6 +23,8 @@ test.beforeEach(async ({ page }) => {
   const errors = [];
   pageErrors.set(page, errors);
   page.on('pageerror', error => errors.push(error.message));
+  const origin=new URL(process.env.PLAYWRIGHT_BASE_URL||'http://127.0.0.1:5173').origin;
+  page.on('request',request=>{if(/^https?:/.test(request.url())&&new URL(request.url()).origin!==origin)errors.push(`Unexpected external request: ${request.url()}`);});
   await page.goto('/');
   await ready(page);
 });
@@ -41,8 +43,11 @@ test('canvas, dimensions, shape, pattern, palette and edit history work', async 
   await expect(page.getByLabel('Phase value')).toBeVisible();
   await openSection(page, 'Palette');
   await page.getByRole('button', { name: 'Use Ocean palette' }).click();
+  await expect(page.getByLabel('Colour 1',{exact:true})).toHaveValue('#d8f3dc');
   await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByLabel('Colour 1',{exact:true})).toHaveValue('#f1d4bc');
   await page.getByRole('button', { name: 'Redo' }).click();
+  await expect(page.getByLabel('Colour 1',{exact:true})).toHaveValue('#d8f3dc');
   await ready(page);
 });
 
