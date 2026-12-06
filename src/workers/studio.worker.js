@@ -2,7 +2,7 @@ import { validateProject, dimensions } from '../engine/project.js';
 import { generateTile } from '../engine/geometry.js';
 let latestRevision=0;
 const yieldTask=()=>globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise(resolve=>setTimeout(resolve,0));
-async function generate(project,revision) {
+async function generate(project,revision,geometryKey) {
   const p=validateProject(project),d=dimensions(p),vertices=p.shape.family==='peak'?42:60;
   const positions=new Float32Array(d.count*vertices*3),tiles=[];
   let cursor=0;
@@ -13,11 +13,11 @@ async function generate(project,revision) {
     const {positions:unused,...metadata}=tile;tiles.push({...metadata,start,count:vertices});
     if((i+1)%64===0)await yieldTask();
   }
-  if(revision===latestRevision)self.postMessage({type:'panel',revision,panel:{...d,positions,tiles}},[positions.buffer]);
+  if(revision===latestRevision)self.postMessage({type:'panel',revision,geometryKey,panel:{...d,positions,tiles}},[positions.buffer]);
 }
 self.onmessage=async({data})=>{
   try {
-    if(data.type==='generate'){latestRevision=data.revision;await generate(data.project,data.revision);}
+    if(data.type==='generate'){latestRevision=data.revision;await generate(data.project,data.revision,data.geometryKey);}
     if(data.type==='export'){
       const {tileSTL,buildPackage}=await import('../export/fabrication.js');
       let bytes,filename,mime;

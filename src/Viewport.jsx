@@ -56,26 +56,28 @@ function Selection({panel,selectedId}) {
   useEffect(()=>()=>geometry?.dispose(),[geometry]);
   return geometry?<lineSegments geometry={geometry} renderOrder={10}><lineBasicMaterial color="#422d22" depthTest={false}/></lineSegments>:null;
 }
-const Scene=forwardRef(function Scene({project,panel,onSelect,selectedId,cameraMode,fitToken},ref){
+const Scene=forwardRef(function Scene({project,panel,onSelect,selectedId,cameraMode,fitToken,onReady},ref){
   const {gl,scene,camera,invalidate}=useThree();
   useImperativeHandle(ref,()=>({capture(){
     gl.render(scene,camera);
     gl.domElement.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='relief-study.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/png');
   }}),[gl,scene,camera]);
   useEffect(()=>{invalidate();},[project.view.lightAngle,invalidate]);
+  useEffect(()=>{if(!panel)return;const frame=requestAnimationFrame(()=>{gl.render(scene,camera);onReady?.();});return()=>cancelAnimationFrame(frame);},[gl,scene,camera,panel,onReady]);
   const a=project.view.lightAngle*Math.PI/180,d=panel?Math.max(panel.width,panel.height)*2:1000;
   const chunks=[];if(panel)for(let i=0;i<panel.tiles.length;i+=256)chunks.push(<Chunk key={`${i}-${panel.count}`} panel={panel} start={i} end={Math.min(panel.tiles.length,i+256)} project={project} onSelect={onSelect}/>);
   return <><color attach="background" args={[project.view.background]}/><ambientLight intensity={1.1}/><directionalLight position={[Math.cos(a)*d,Math.sin(a)*d,d*1.4]} intensity={2.5}/><directionalLight position={[-d,-d,d*.8]} intensity={.35}/>{chunks}<Selection panel={panel} selectedId={selectedId}/><Controls panel={panel} mode={cameraMode} fitToken={fitToken}/></>;
 });
 class SceneBoundary extends Component {
   state={error:false};static getDerivedStateFromError(){return {error:true};}
+  componentDidCatch(){this.props.onUnavailable?.();}
   render(){return this.state.error?<div className="graphics-fallback" role="alert"><strong>3D preview unavailable</strong><p>Enable hardware acceleration or use a browser with WebGL2. You can still edit, save and export your design.</p></div>:this.props.children;}
 }
 const Viewport=forwardRef(function Viewport(props,ref){
   const [contextLost,setContextLost]=useState(false),[recovery,setRecovery]=useState(0);
-  return <div className="viewport" data-testid="viewport"><SceneBoundary key={recovery}><Canvas frameloop="demand" dpr={[1,1.5]} camera={{fov:38,position:[800,-800,1300],near:.1,far:100000}} gl={{antialias:true,preserveDrawingBuffer:false}} onCreated={({gl})=>{
+  return <div className="viewport" data-testid="viewport"><SceneBoundary key={recovery} onUnavailable={props.onUnavailable}><Canvas frameloop="demand" dpr={[1,1.5]} camera={{fov:38,position:[800,-800,1300],near:.1,far:100000}} gl={{antialias:true,preserveDrawingBuffer:false}} onCreated={({gl})=>{
     const canvas=gl.domElement;
-    canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();setContextLost(true);},{once:true});
+    canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();setContextLost(true);props.onUnavailable?.();},{once:true});
   }} fallback={<div className="graphics-fallback">WebGL2 is unavailable. Saving and exporting remain available.</div>}><Scene {...props} ref={ref}/></Canvas></SceneBoundary>{contextLost&&<div className="graphics-fallback" role="alert"><strong>Graphics context lost</strong><p>Your project is preserved.</p><button type="button" onClick={()=>{setContextLost(false);setRecovery(n=>n+1);}}>Restore preview</button></div>}</div>;
 });
 export default Viewport;
