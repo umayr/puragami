@@ -51,7 +51,7 @@ export function generateTile(project,row,column,trusted=false) {
   const width=columns*s+(columns-1)*gap, panelHeight=rows*s+(rows-1)*gap;
   const theta=(p.shape.rotation+(p.shape.alternate&&(row+column)%2?180:0))*Math.PI/180;
   // Rounded quarter-turn coefficients avoid small trigonometric placement drift.
-  const co=Math.round(Math.cos(theta)), si=Math.round(Math.sin(theta));
+  const co=Math.round(Math.cos(theta))||0, si=Math.round(Math.sin(theta))||0;
   const x=-width/2+column*(s+gap), y=panelHeight/2-s-row*(s+gap);
   const transform=[co,si,0,0,-si,co,0,0,0,0,1,0,x+s/2-co*s/2+si*s/2,y+s/2-si*s/2-co*s/2,0,1];
   return {id:`R${String(row+1).padStart(2,'0')}-C${String(column+1).padStart(2,'0')}`,row,column,height,value,positions,transform};
