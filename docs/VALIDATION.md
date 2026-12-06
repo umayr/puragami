@@ -1,0 +1,66 @@
+# Implementation validation
+
+## Scope and method
+
+The printable-model MVP is implemented: JavaScript React/R3F/Three.js SPA, procedural taper/peak solids, four fields, layout/shape/palette/print controls, local project persistence and fabrication exports. No backend, paid service, uploaded design, WASM CAD engine or copied reference mesh is required.
+
+Verification was performed on an Apple M1 Max / 32 GiB macOS host with Node 26.13.0 and npm 11.20.0. Browser tests ran against a frozen Vite production build at `http://127.0.0.1:4173`, not a hot-reloading target. Browser engines: Chromium 159, Firefox 159 and Playwright WebKit 27.2 (not a claim of testing the installed Safari application).
+
+## Checks
+
+| Check | Observed result |
+| --- | --- |
+| `npm ci --no-audit --no-fund` | Exit 0; locked dependencies installed. npm noted unapproved optional install scripts; build still succeeded without overriding that policy. |
+| `npm test` | Exit 0; 17 tests passed. |
+| `npm run build` | Exit 0. Vite retains a bundle-size advisory for the Three.js chunk: about 738 kB minified / 191 kB gzip. Renderer code is split/lazy-loaded; exports are lazy worker modules. |
+| `npm audit --omit=dev --audit-level=moderate` | Exit 0; 0 reported runtime dependency vulnerabilities. This is not a full security audit. |
+| `PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173 npm run test:e2e` | 42 checks passed across Chromium, Firefox and WebKit in the production run; exit 0. |
+| `npm run benchmark` | Exit 0; generation, export, UI timing, idle draw calls, colour-buffer lifecycle and screenshots recorded in [performance.json](performance.json). |
+| Bambu Studio 02.08.02.61 CLI `--info` | All seven checked STLs reported one manifold part, positive volume and expected dimensions. No G-code was generated or sent to a printer. |
+
+The browser regression suite covers real canvas rendering and orbit changes; dimensions/family/pattern/rings controls and palette undo/redo; save/import/download/reload; binary STL and ZIP/SVG contents; PNG capture; 10,000-tile export cancellation and recovery; mobile drawer edits; unavailable local storage; text-draft numeric editing; invalid/future/falsy autosave preservation; delayed-write ordering; worker failure and retry. It rejects unexpected external HTTP(S) requests and uncaught page errors.
+
+The geometry suite covers both families and all fields, seed determinism/coherence, input validation, boundary-size solids, positive volume, manifold/directed edge checks, invalid/inverted meshes, centred placement, local-to-assembly transforms, independent STLLoader round trips, archive contents, SVG escaping and cancellation.
+
+## Native slicer inspection
+
+Bambu Studio was invoked with a temporary isolated settings directory (`--datadir /tmp/relief-validation/bambu-settings`) and `--info` only. Cases:
+
+| Shape | Nominal size, mm | Facets | Native result |
+| --- | --- | --- | --- |
+| Taper | 5 × 5 × 1 | 20 | Manifold, 1 part |
+| Taper | 30 × 30 × 60 | 20 | Manifold, 1 part |
+| Taper | 200 × 200 × 200 | 20 | Manifold, 1 part |
+| Peak | 5 × 5 × 1 | 14 | Manifold, 1 part |
+| Peak | 30 × 30 × 60 | 14 | Manifold, 1 part |
+| Peak | 200 × 200 × 200 | 14 | Manifold, 1 part |
+| First STL from an actual browser-worker 2,500-part ZIP | 30 × 30 × 7.741136 | 20 | Manifold, 1 part |
+
+This substantiates slicer import, numeric scale and solid topology for those examples. It does not certify layer planning, supports, adhesion, material behaviour, assembly fit, mounting or a physical print.
+
+## Performance observations and limits
+
+See [performance.json](performance.json) for exact numbers. Measurements use headless Chromium/SwiftShader, 1440 × 1000, with baseline materials and no edge overlay/dynamic shadows. They are not a physical-GPU FPS certification or a benchmark on the proposed M1 Air / 8 GiB reference device.
+
+- Worker round-trip p95: approximately 1.6 ms / 5.0 ms / 18.4 ms / 71.6 ms for 100 / 625 / 2,500 / 10,000 tiles respectively. Six timed samples after two warmups at each size; p95 here is the conservative maximum of that small sample.
+- A 2,500-part print package took approximately 0.80 seconds and contained 2,500 STLs in a 1.09 MB ZIP.
+- At 2,500 tiles, measured UI updates were approximately 138 ms median / 252 ms p95, including Playwright input overhead and two animation frames on a software renderer. The provisional 150 ms end-to-end target is **not certified/met by this measurement**; do not substitute the faster worker timings for complete UI latency.
+- Thirty palette changes left live GL buffer counts unchanged (30 → 30). Palette updates reuse attributes and do not regenerate geometry.
+- The settled viewport issued zero draw calls across the observed idle frame window. Autosave/last-frame work is allowed to settle before counting.
+- Peak export working memory, sustained physical-GPU 60 fps, the complete 100-edit/20-preset resource budget and physical mobile-device performance have not been certified. Keep the 2,500-tile recommended baseline and treat 10,000 as a guarded stress limit.
+
+## Independent review and execution limits
+
+Economy workers authored initial engine work, retained unit tests, browser workflows and the README; a standard worker authored the editor. The lead inspected/repaired partial work and performed integration and final acceptance.
+
+Separate read-only reviewers traced the complete edit/persist/import/export/cancel flow. Their findings drove serialized/revision-guarded autosave, preservation/recovery of invalid records, numeric drafts, full-3D camera fitting and current-revision export guards. Regression tests cover those failure paths.
+
+The isolated Tester assignment could not start because the harness requires a preconfigured trusted `SUBAGENT_TEST_IMAGE`. No independent-container execution is claimed. The lead executed the actual unit/build/native/browser/performance checks locally instead; read-only subagent review and local execution are distinct evidence.
+
+Early development had an IIFE/module-worker build error and browser timeouts while source/hot reload and renderer readiness were changing. The build was corrected to ES module workers, readiness/failure guards were added, and the frozen-production suites subsequently passed. Historical failing runs are not presented as passes.
+
+## Deliberate remaining scope
+
+No physical print or mounting-strength test. No paper unfolding, fused backing, mounting hardware, bed packing, 3MF/STEP/DWG export, arbitrary formulas, cloud account or collaboration. Autosave stores one active document, not a project library; downloaded JSON is the portable backup. Custom field blending and nonuniform palette thresholds remain future extensions.
+
+Screenshots: [desktop](screenshots/studio-desktop.png), [mobile](screenshots/studio-mobile.png).

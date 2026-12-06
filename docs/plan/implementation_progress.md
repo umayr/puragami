@@ -18,5 +18,16 @@ Approved IMPLEMENTATION_PLAN.md, JS-only printable-model MVP. Economy workers fo
 - Browser smoke: Chromium159 loaded app, real canvas rendered, zero JS/console errors. Screenshot inspected at1440x1000: complete studio UI and terracotta relief visible.
 - Local dev server t465 verified parent=t45h, PID96907, creation1796589134194; HTTP200 at127.0.0.1:5173.
 
+## Verification and hardening
+- Independent reviewers identified out-of-order autosave writes, invalid/falsy autosave overwrite, numeric text editing, full-3D camera fit and stale selection after worker failure. Implemented serialization/revision guards, explicit protected recovery, numeric drafts, full-volume fitting and successful-current-revision export authority. Added browser failure-injection regressions.
+- Corrected renderer-readiness PNG gating, palette GL attribute reuse and Strict Mode orbit-control lifecycle. Added group resets, palette size edits and compact mobile toolbar.
+- Economy worker authored browser tests; lead corrected assertions/selectors, added cancellation, storage/worker failure and revision-ordering regressions. Final production browser checks:42/42 across Chromium159,Firefox159,WebKit27.2, exit0 (49.4seconds final run).
+- Fresh npm ci exit0; unit tests17/17; production build exit0 with expected Three chunk advisory; runtime npm audit0vulnerabilities.
+- Isolated Tester assignment was blocked by missing preconfigured trusted SUBAGENT_TEST_IMAGE. Lead ran actual execution locally, rather than claiming the worker ran it. Separate reviewers performed read-only end-to-end code review.
+- Native BambuStudio02.08.02.61 --info, with temporary settings, reported six boundary/example solids plus one STL from the actual browser-generated2500part ZIP as manifold, onepart, correct dimensions. No G-code or physical print.
+- Benchmark exit0:2500tile worker p95~18.4ms,10000tile~71.6ms;2500part ZIP~0.802seconds/1.09MB;30paletteedits GLbuffers30→30; settledidle drawcalls0. UI p95~252ms includes automation/twoframes/software renderer: provisional150ms/hardware60fps not certified. Full details docs/VALIDATION.md and docs/performance.json.
+- Captured/inspected desktop/mobile screenshots. Screenshot helper initially waited for a mobile-hidden save label and timed out; changed capture wait to attached state and captured successfully. Removed Bambu's own generated result.json test artifact.
+- README and validation report document setup, limits, original design/IP boundary, mm/colour/assembly semantics and unverified physical/mounting behavior. No backend, upload, publishing, push or deployment performed.
+
 ## Next step
-Independently review code and author/run end-to-end browser regressions, fix defects, then measure performance and production behavior.
+Hand off the verified local production preview and project documentation.
