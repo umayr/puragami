@@ -11,8 +11,10 @@ async function database() {
     request.onblocked=()=>reject(Error('Local storage is blocked by another tab'));
   });
 }
-async function storedProject(project) {
+let saveQueue=Promise.resolve();
+async function storedProject(project,stillCurrent=()=>true) {
   const db=await database();
+  if(project&&!stillCurrent()){db.close();return;}
   return new Promise((resolve,reject)=>{
     const tx=db.transaction('projects',project?'readwrite':'readonly'),store=tx.objectStore('projects');
     const request=project?store.put(project,'autosave'):store.get('autosave');let result;
@@ -24,19 +26,28 @@ async function storedProject(project) {
 }
 export function useProject() {
   const [project,setProject]=useState(createDefaultProject),[saveState,setSaveState]=useState('Loading'),[hydrated,setHydrated]=useState(false),[validationError,setValidationError]=useState(null),[historyTick,setHistoryTick]=useState(0);
+  const [recovery,setRecovery]=useState(null),[autosaveBlocked,setAutosaveBlocked]=useState(false);
   const current=useRef(project),history=useRef({past:[],future:[]}),gesture=useRef(null),dirty=useRef(false),saveRevision=useRef(0);
   current.current=project;
   useEffect(()=>{let active=true;storedProject().then(value=>{
     if(!active)return;
-    if(value&&!dirty.current){const restored=validateProject(value);current.current=restored;setProject(restored);}
+    if(value){
+      try{const restored=validateProject(value);if(!dirty.current){current.current=restored;setProject(restored);}}
+      catch(error){setRecovery({raw:value,message:`The saved project could not be opened: ${error.message}. Its original data has been preserved.`});setAutosaveBlocked(true);setSaveState('Autosave needs recovery');return;}
+    }
     setSaveState('Saved locally');
-  }).catch(()=>{if(active)setSaveState('Local save unavailable');}).finally(()=>{if(active)setHydrated(true);});return()=>{active=false;};},[]);
+  }).catch(()=>{if(active){setSaveState('Local save unavailable');setAutosaveBlocked(true);setRecovery({raw:null,message:'Local storage could not be read. Editing and project downloads still work. Autosave is paused to protect any existing project.'});}}).finally(()=>{if(active)setHydrated(true);});return()=>{active=false;};},[]);
   useEffect(()=>{
-    if(!hydrated)return;
+    if(!hydrated||autosaveBlocked)return;
     const revision=++saveRevision.current;setSaveState('Saving');
-    const timer=setTimeout(()=>{storedProject(project).then(()=>{if(revision===saveRevision.current)setSaveState('Saved locally');}).catch(()=>{if(revision===saveRevision.current)setSaveState('Local save unavailable');});},450);
-    return()=>clearTimeout(timer);
-  },[project,hydrated]);
+    const timer=setTimeout(()=>{
+      // Opening a database may finish out of order. Serialize complete writes and
+      // check revision again before creating the transaction, not just its label.
+      saveQueue=saveQueue.catch(()=>{}).then(()=>storedProject(project,()=>revision===saveRevision.current));
+      saveQueue.then(()=>{if(revision===saveRevision.current)setSaveState('Saved locally');}).catch(()=>{if(revision===saveRevision.current)setSaveState('Local save unavailable');});
+    },450);
+    return()=>{clearTimeout(timer);if(saveRevision.current===revision)saveRevision.current++;};
+  },[project,hydrated,autosaveBlocked]);
   const push=before=>{history.current.past=[...history.current.past.slice(-99),before];history.current.future=[];setHistoryTick(n=>n+1);};
   const apply=useCallback(value=>{
     try {
@@ -64,7 +75,7 @@ export function useProject() {
     window.addEventListener('keydown',listener);return()=>window.removeEventListener('keydown',listener);
   },[travel]);
   void historyTick;
-  return {project,update,replace:apply,undo:()=>travel('undo'),redo:()=>travel('redo'),canUndo:history.current.past.length>0,canRedo:history.current.future.length>0,beginEdit:()=>{if(!gesture.current)gesture.current=current.current;},endEdit,saveState,validationError,clearValidation:()=>setValidationError(null)};
+  return {project,update,replace:apply,undo:()=>travel('undo'),redo:()=>travel('redo'),canUndo:history.current.past.length>0,canRedo:history.current.future.length>0,beginEdit:()=>{if(!gesture.current)gesture.current=current.current;},endEdit,saveState,recovery,resumeAutosave:()=>{setRecovery(null);setAutosaveBlocked(false);},validationError,clearValidation:()=>setValidationError(null)};
 }
 export function downloadBytes(bytes,name,type) {
   const url=URL.createObjectURL(new Blob([bytes],{type})),link=document.createElement('a');

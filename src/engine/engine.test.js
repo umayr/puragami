@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { unzipSync } from 'fflate';
 import { createDefaultProject, dimensions, parseProject, validateProject, colorIndex } from './project.js';
-import { fieldValue, generateTile, validateMesh } from './geometry.js';
+import { fieldValue, generateTile, generatePanel, validateMesh } from './geometry.js';
 import { assemblySVG, buildPackage, tileSTL } from '../export/fabrication.js';
 
 const project = () => createDefaultProject();
@@ -101,6 +101,24 @@ describe('project and geometry engine', () => {
     const progress = [];
     await expect(buildPackage(project(), { signal: controller.signal, onProgress: x => progress.push(x) })).rejects.toMatchObject({ name: 'AbortError' });
     expect(progress).toEqual([]);
+  });
+
+  it('keeps boundary parameter combinations manifold and panel geometry nonzero', () => {
+    for(const family of ['peak','taper'])for(const tileSize of [5,200])for(const height of [1,200]){
+      const p=project();p.layout={rows:2,columns:3,tileSize,gap:.5};p.shape.family=family;p.shape.baseThickness=.2;p.shape.minHeight=height;p.shape.maxHeight=height;p.shape.taper=.05;
+      p.shape.offsetX=family==='peak'?.45:.45;p.shape.offsetY=-.45;p.shape.rotation=270;p.shape.alternate=true;
+      const tile=generateTile(p,1,2),check=validateMesh(tile.positions);expect(check.valid,check.errors.join(';')).toBe(true);
+      const panel=generatePanel(p);expect(panel.positions.some(v=>v!==0)).toBe(true);expect(panel.tiles).toHaveLength(6);
+      const metadata=panel.tiles[5],m=tile.transform;
+      for(let i=0;i<tile.positions.length;i+=3){const j=metadata.start*3+i,x=tile.positions[i],y=tile.positions[i+1];expect(panel.positions[j]).toBeCloseTo(m[0]*x+m[4]*y+m[12],3);expect(panel.positions[j+1]).toBeCloseTo(m[1]*x+m[5]*y+m[13],3);}
+    }
+  });
+
+  it('rejects broken edges, inverted winding and non-finite meshes', () => {
+    const mesh=generateTile(project(),0,0).positions;
+    expect(validateMesh(mesh.slice(9)).valid).toBe(false);
+    const reversed=mesh.slice();for(let i=0;i<reversed.length;i+=9)for(let axis=0;axis<3;axis++){const value=reversed[i+3+axis];reversed[i+3+axis]=reversed[i+6+axis];reversed[i+6+axis]=value;}
+    expect(validateMesh(reversed).valid).toBe(false);reversed[0]=NaN;expect(validateMesh(reversed).valid).toBe(false);
   });
 
   it('uses the generated panel transform and rotation in the asymmetric assembly manifest', async () => {

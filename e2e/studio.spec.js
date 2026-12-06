@@ -65,6 +65,7 @@ test('save JSON, local autosave, reload and validated reimport', async ({ page }
 
 test('selected part exports binary STL', async ({ page }) => {
   await page.getByRole('button', { name: 'Inspect first tile' }).click();
+  await expect(page.getByRole('heading', {name:'R01-C01',exact:true})).toBeVisible();
   const result = await downloaded(page, () => page.getByRole('button', { name: 'Export selected STL' }).click());
   expect(result.name).toMatch(/\.stl$/i);
   expect(result.bytes.length).toBeGreaterThan(84);
@@ -121,6 +122,47 @@ test('local storage failure preserves editing and JSON download', async ({page})
   await setNumber(page,'Rows',3);
   const saved=await downloaded(page,()=>page.getByRole('button',{name:'Save',exact:true}).click());
   expect(JSON.parse(saved.bytes.toString()).layout.rows).toBe(3);
+});
+
+test('numeric fields support clearing, typing and one-step undo', async ({page}) => {
+  const input=page.getByRole('spinbutton',{name:'Rows value',exact:true});
+  await input.focus();await input.fill('');await expect(input).toHaveValue('');
+  await input.pressSequentially('12');await input.press('Tab');await expect(input).toHaveValue('12');
+  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(input).toHaveValue('20');
+  await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(input).toHaveValue('12');
+});
+
+test('unsupported autosave is preserved until explicit recovery', async ({page}) => {
+  await expect(page.getByText('Saved locally',{exact:true})).toBeVisible();
+  await page.evaluate(async()=>{
+    const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('relief-studio',1);r.onsuccess=()=>resolve(r.result);r.onerror=reject;});
+    await new Promise((resolve,reject)=>{const tx=db.transaction('projects','readwrite');tx.objectStore('projects').put({schemaVersion:99,title:'Original future project'},'autosave');tx.oncomplete=resolve;tx.onerror=reject;});db.close();
+  });
+  await page.reload();await ready(page);
+  await expect(page.getByText('Autosave needs recovery',{exact:true})).toBeVisible();
+  await page.getByLabel('Project title').fill('New working copy');
+  await expect(page.getByText('Autosave needs recovery',{exact:true})).toBeVisible();
+  const original=await downloaded(page,()=>page.getByRole('button',{name:'Download original autosave'}).click());
+  expect(JSON.parse(original.bytes.toString()).schemaVersion).toBe(99);
+  const stored=await page.evaluate(async()=>{const db=await new Promise(resolve=>{const r=indexedDB.open('relief-studio',1);r.onsuccess=()=>resolve(r.result);});const value=await new Promise(resolve=>{const r=db.transaction('projects').objectStore('projects').get('autosave');r.onsuccess=()=>resolve(r.result);});db.close();return value;});
+  expect(stored.schemaVersion).toBe(99);
+});
+
+test('delayed autosave opens cannot overwrite the newest document', async ({page}) => {
+  await expect(page.getByText('Saved locally',{exact:true})).toBeVisible();
+  await page.evaluate(()=>{
+    const original=IDBFactory.prototype.open;window.__saveOpens=0;window.__delayedOpenDone=false;
+    IDBFactory.prototype.open=function(...args){const request=original.apply(this,args),delay=window.__saveOpens++===0?800:0;return new Proxy(request,{
+      get(target,key){const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;},
+      set(target,key,value){if(key==='onsuccess'&&delay){target[key]=event=>setTimeout(()=>{value(event);window.__delayedOpenDone=true;},delay);}else target[key]=value;return true;}
+    });};
+  });
+  await page.getByLabel('Project title').fill('Older write');await page.getByRole('button',{name:'Fit to view'}).click();
+  await page.waitForFunction(()=>window.__saveOpens>=1);
+  await page.getByLabel('Project title').fill('Newest write');await page.getByRole('button',{name:'Fit to view'}).click();
+  await page.waitForFunction(()=>window.__delayedOpenDone);
+  await expect(page.getByText('Saved locally',{exact:true})).toBeVisible();
+  await page.reload();await ready(page);await expect(page.getByLabel('Project title')).toHaveValue('Newest write');
 });
 
 test('camera orbit and front view change the rendered image', async ({page}) => {
