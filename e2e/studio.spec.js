@@ -165,6 +165,23 @@ test('delayed autosave opens cannot overwrite the newest document', async ({page
   await page.reload();await ready(page);await expect(page.getByLabel('Project title')).toHaveValue('Newest write');
 });
 
+test('falsy invalid autosaves are preserved rather than overwritten', async ({page}) => {
+  await expect(page.getByText('Saved locally',{exact:true})).toBeVisible();
+  await page.evaluate(async()=>{const db=await new Promise(resolve=>{const r=indexedDB.open('relief-studio',1);r.onsuccess=()=>resolve(r.result);});await new Promise(resolve=>{const tx=db.transaction('projects','readwrite');tx.objectStore('projects').put(false,'autosave');tx.oncomplete=resolve;});db.close();});
+  await page.reload();await ready(page);await expect(page.getByText('Autosave needs recovery',{exact:true})).toBeVisible();
+  const original=await downloaded(page,()=>page.getByRole('button',{name:'Download original autosave'}).click());expect(original.bytes.toString()).toBe('false');
+});
+
+test('worker failure disables stale exports and retry restores them', async ({page}) => {
+  await page.addInitScript(()=>{const Original=window.Worker;window.Worker=class extends Original {postMessage(data,...rest){if(data.type==='generate'&&window.__failNextGeneration){window.__failNextGeneration=false;queueMicrotask(()=>this.dispatchEvent(new ErrorEvent('error',{cancelable:true,message:'Injected worker failure'})));return;}return super.postMessage(data,...rest);}};});
+  await page.reload();await ready(page);await page.getByRole('button',{name:'Inspect first tile'}).click();
+  await page.evaluate(()=>{window.__failNextGeneration=true;});await setNumber(page,'Rows',3);
+  await expect(page.getByRole('alert')).toContainText('worker stopped');
+  await expect(page.getByRole('button',{name:'Export selected STL'})).toBeDisabled();
+  await page.getByRole('button',{name:'Retry',exact:true}).click();await ready(page);
+  await expect(page.getByRole('button',{name:'Export selected STL'})).toBeEnabled();
+});
+
 test('camera orbit and front view change the rendered image', async ({page}) => {
   const canvas=page.locator('canvas');
   const before=await canvas.screenshot();
