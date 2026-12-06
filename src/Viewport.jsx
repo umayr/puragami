@@ -1,4 +1,4 @@
-import React, { Component, forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
+import React, { Component, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { BufferGeometry, BufferAttribute, Color, EdgesGeometry, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -6,10 +6,11 @@ import { colorIndex } from './engine/project.js';
 
 function Controls({panel,mode,fitToken}) {
   const {camera,gl,invalidate,size:viewport}=useThree();
-  const controls=useMemo(()=>new OrbitControls(camera,gl.domElement),[camera,gl]);
-  useEffect(()=>{controls.connect(gl.domElement);controls.enableDamping=false;controls.addEventListener('change',invalidate);controls.minDistance=10;return()=>{controls.removeEventListener('change',invalidate);controls.dispose();};},[controls,invalidate]);
+  const controlsRef=useRef(null);
+  useEffect(()=>{const controls=new OrbitControls(camera,gl.domElement);controlsRef.current=controls;controls.enableDamping=false;controls.addEventListener('change',invalidate);controls.minDistance=1;return()=>{controls.removeEventListener('change',invalidate);controls.dispose();controlsRef.current=null;};},[camera,gl,invalidate]);
   useEffect(()=>{
-    if(!panel)return;
+    const controls=controlsRef.current;
+    if(!panel||!controls)return;
     const aspect=viewport.width/Math.max(1,viewport.height),center=new Vector3(0,0,panel.depth/2);
     const direction=new Vector3(...(mode==='front'?[0,0,1]:mode==='side'?[1,0,0]:[.65,-.7,1])).normalize();
     const right=new Vector3().crossVectors(new Vector3(0,1,0),direction).normalize(),up=new Vector3().crossVectors(direction,right).normalize();
@@ -22,7 +23,7 @@ function Controls({panel,mode,fitToken}) {
     distance=distance*1.14+1;
     camera.up.set(0,1,0);camera.position.copy(center).addScaledVector(direction,distance);controls.target.copy(center);
     camera.near=.1;camera.far=distance+Math.hypot(panel.width,panel.height,panel.depth)*100;camera.updateProjectionMatrix();controls.update();invalidate();
-  },[camera,controls,invalidate,viewport.width,viewport.height,panel?.width,panel?.height,panel?.depth,mode,fitToken]);
+  },[camera,gl,invalidate,viewport.width,viewport.height,panel?.width,panel?.height,panel?.depth,mode,fitToken]);
   return null;
 }
 function Chunk({panel,start,end,project,onSelect}) {
@@ -33,12 +34,14 @@ function Chunk({panel,start,end,project,onSelect}) {
   },[panel,start,end]);
   useEffect(()=>()=>geometry.dispose(),[geometry]);
   useEffect(()=>{
-    const colors=new Float32Array(geometry.attributes.position.count*3),c=new Color();let vertex=0;
+    let attribute=geometry.getAttribute('color');
+    if(!attribute){attribute=new BufferAttribute(new Float32Array(geometry.attributes.position.count*3),3);geometry.setAttribute('color',attribute);}
+    const colors=attribute.array,c=new Color();let vertex=0;
     for(let i=start;i<end;i++){
       const tile=panel.tiles[i];c.set(project.palette.colors[colorIndex(project,tile)]);
       for(let j=0;j<tile.count;j++){colors[vertex++]=c.r;colors[vertex++]=c.g;colors[vertex++]=c.b;}
     }
-    geometry.setAttribute('color',new BufferAttribute(colors,3));invalidate();
+    attribute.needsUpdate=true;invalidate();
   },[geometry,project.palette,panel,start,end,invalidate]);
   const edges=useMemo(()=>project.view.edges?new EdgesGeometry(geometry,25):null,[geometry,project.view.edges]);
   useEffect(()=>()=>edges?.dispose(),[edges]);

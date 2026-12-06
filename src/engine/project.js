@@ -20,7 +20,10 @@ export function validateProject(value){
  const l=obj('layout'),s=obj('shape'),f=obj('field'),pal=obj('palette'),pr=obj('print'),vw=obj('view');
  p.layout={rows:number(l.rows,'layout.rows',1,100,true),columns:number(l.columns,'layout.columns',1,100,true),tileSize:number(l.tileSize,'layout.tileSize',5,200),gap:number(l.gap,'layout.gap',.5,20)};if(p.layout.rows*p.layout.columns>10000)throw Error('layout grid too large');
  p.shape={family:s.family,minHeight:number(s.minHeight,'shape.minHeight',1,200),maxHeight:number(s.maxHeight,'shape.maxHeight',1,200),baseThickness:number(s.baseThickness,'shape.baseThickness',.2,20),taper:number(s.taper,'shape.taper',.05,.95),offsetX:number(s.offsetX,'shape.offsetX',-.45,.45),offsetY:number(s.offsetY,'shape.offsetY',-.45,.45),rotation:number(s.rotation,'shape.rotation',0,270),alternate:s.alternate};
- if(!['taper','peak'].includes(s.family)||![0,90,180,270].includes(s.rotation)||typeof s.alternate!=='boolean'||p.shape.baseThickness>=p.shape.minHeight||p.shape.minHeight>p.shape.maxHeight)throw Error('shape geometry is invalid');
+ if(!['taper','peak'].includes(s.family))throw Error('shape.family must be taper or peak');
+ if(![0,90,180,270].includes(s.rotation)||typeof s.alternate!=='boolean')throw Error('shape.rotation must be a quarter-turn and alternate must be boolean');
+ if(p.shape.baseThickness>=p.shape.minHeight)throw Error('Base thickness must be smaller than minimum height.');
+ if(p.shape.minHeight>p.shape.maxHeight)throw Error('Minimum height must not exceed maximum height.');
  if(s.family==='taper'&&(Math.abs(s.offsetX)>(1-s.taper)/2-.01||Math.abs(s.offsetY)>(1-s.taper)/2-.01))throw Error('shape.offset exceeds taper bounds');
  p.field={type:f.type,frequency:number(f.frequency,'field.frequency',.1,12),angle:number(f.angle,'field.angle',0,360),phase:number(f.phase,'field.phase',0,360),centerX:number(f.centerX,'field.centerX',0,1),centerY:number(f.centerY,'field.centerY',0,1),radius:number(f.radius,'field.radius',.05,2),falloff:number(f.falloff,'field.falloff',.2,8),invert:f.invert,seed:number(f.seed,'field.seed',0,4294967295,true),octaves:number(f.octaves,'field.octaves',1,6,true)};
  if(!['wave','rings','bulge','noise'].includes(f.type)||typeof f.invert!=='boolean')throw Error('field is invalid');
