@@ -1,3 +1,3 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-export default defineConfig({ plugins: [react()], test: { include: ['src/**/*.test.js'] }, build: { chunkSizeWarningLimit: 900 } });
+export default defineConfig({ plugins: [react()], worker: { format: 'es' }, test: { include: ['src/**/*.test.js'] }, build: { chunkSizeWarningLimit: 900 } });
