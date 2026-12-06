@@ -1,1 +1,137 @@
-// Browser workflow regressions assigned to a separate implementation worker.
+import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { unzipSync, strFromU8 } from 'fflate';
+
+const ready = page => expect(page.getByText('Preview ready')).toBeVisible({ timeout: 30000 });
+const openSection = async (page, title) => {
+  const summary = page.locator('summary').filter({ hasText: title });
+  if ((await summary.locator('..').getAttribute('open')) === null) await summary.click();
+};
+const setNumber = async (page, label, value) => {
+  const input = page.getByRole('spinbutton', { name: `${label} value` });
+  await input.fill(String(value));
+  await input.press('Tab');
+};
+const downloaded = async (page, action) => {
+  const [download] = await Promise.all([page.waitForEvent('download'), action()]);
+  const path = await download.path();
+  return { name: download.suggestedFilename(), bytes: await readFile(path) };
+};
+
+const pageErrors = new WeakMap();
+test.beforeEach(async ({ page }) => {
+  const errors = [];
+  pageErrors.set(page, errors);
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  await ready(page);
+});
+test.afterEach(async ({page}) => {expect(pageErrors.get(page)).toEqual([]);});
+
+test('canvas, dimensions, shape, pattern, palette and edit history work', async ({ page }) => {
+  await expect(page.locator('canvas')).toBeVisible();
+  await openSection(page, 'Layout');
+  await setNumber(page, 'Rows', 12);
+  await expect(page.getByText('619 × 371 mm').first()).toBeVisible();
+  await openSection(page, 'Shape');
+  await page.getByLabel('Shape', { exact: true }).selectOption('peak');
+  await openSection(page, 'Pattern');
+  await page.getByLabel('Pattern', { exact: true }).selectOption('rings');
+  await expect(page.getByLabel('Radius value')).toBeVisible();
+  await expect(page.getByLabel('Phase value')).toBeVisible();
+  await openSection(page, 'Palette');
+  await page.getByRole('button', { name: 'Use Ocean palette' }).click();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await ready(page);
+});
+
+test('save JSON, local autosave, reload and validated reimport', async ({ page }) => {
+  await page.getByLabel('Project title').fill('E2E study');
+  const save = await downloaded(page, () => page.getByRole('button', { name: 'Save' }).click());
+  expect(save.name).toContain('.relief.json');
+  expect(JSON.parse(save.bytes.toString()).title).toBe('E2E study');
+  await expect(page.getByText('Saved locally')).toBeVisible({ timeout: 10000 });
+  await page.reload();
+  await ready(page);
+  await expect(page.getByLabel('Project title')).toHaveValue('E2E study');
+  await page.locator('input[aria-label="Open project file"]').setInputFiles({ name: 'valid.json', mimeType: 'application/json', buffer: save.bytes });
+  await expect(page.getByLabel('Project title')).toHaveValue('E2E study');
+  await page.locator('input[aria-label="Open project file"]').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{') });
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.locator('input[aria-label="Open project file"]').setInputFiles({ name: 'large.json', mimeType: 'application/json', buffer: Buffer.alloc(1024 * 1024 + 1) });
+  await expect(page.getByRole('alert')).toContainText('exceeds 1 MiB');
+});
+
+test('selected part exports binary STL', async ({ page }) => {
+  await page.getByRole('button', { name: 'Inspect first tile' }).click();
+  const result = await downloaded(page, () => page.getByRole('button', { name: 'Export selected STL' }).click());
+  expect(result.name).toMatch(/\.stl$/i);
+  expect(result.bytes.length).toBeGreaterThan(84);
+  expect(result.bytes.subarray(0, 5).toString()).not.toBe('solid');
+  expect(result.bytes.readUInt32LE(80)).toBeGreaterThan(0);
+});
+
+test('package ZIP contains manifest, assembly SVG and parts', async ({ page }) => {
+  await page.getByRole('button', { name: 'Export parts' }).click();
+  const result = await downloaded(page, () => page.getByRole('button', { name: 'Download package' }).click());
+  const files = unzipSync(result.bytes);
+  expect(strFromU8(files['manifest.json'])).toContain('"parts"');
+  expect(strFromU8(files['assembly.svg'])).toContain('<svg');
+  expect(Object.keys(files).some(name => /^parts\/.+\.stl$/.test(name))).toBeTruthy();
+});
+
+test('PNG capture downloads an image', async ({ page }) => {
+  const result = await downloaded(page, () => page.getByRole('button', { name: 'Download PNG' }).click());
+  expect(result.name).toMatch(/\.png$/i);
+  expect(result.bytes.subarray(0, 8)).toEqual(Buffer.from([137,80,78,71,13,10,26,10]));
+});
+
+test('export cancellation at the stress limit recovers the editor', async ({ page }) => {
+  await setNumber(page, 'Rows', 100);
+  await setNumber(page, 'Columns', 100);
+  await ready(page);
+  await page.getByRole('button', { name: 'Export parts', exact: true }).click();
+  await page.getByRole('button', { name: 'Download package' }).click();
+  await page.getByRole('button', { name: 'Cancel export', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Download package' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await setNumber(page, 'Rows', 2);
+  await setNumber(page, 'Columns', 2);
+  await ready(page);
+  const result = await downloaded(page, () => page.getByRole('button', {name:'Save', exact:true}).click());
+  expect(JSON.parse(result.bytes.toString()).layout.rows).toBe(2);
+});
+
+test('mobile controls open, edit, and close without horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Open controls' }).click();
+  await expect(page.getByRole('complementary', { name: 'Design controls' })).toBeVisible();
+  await setNumber(page, 'Rows', 8);
+  await page.getByRole('button', { name: 'Close controls', exact:true }).click();
+  await expect(page.getByRole('button', { name: 'Open controls' })).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('local storage failure preserves editing and JSON download', async ({page}) => {
+  await page.addInitScript(()=>{Object.defineProperty(window,'indexedDB',{get(){throw Error('Storage denied');}});});
+  await page.reload();
+  await ready(page);
+  await expect(page.getByText('Local save unavailable', {exact:true})).toBeVisible();
+  await setNumber(page,'Rows',3);
+  const saved=await downloaded(page,()=>page.getByRole('button',{name:'Save',exact:true}).click());
+  expect(JSON.parse(saved.bytes.toString()).layout.rows).toBe(3);
+});
+
+test('camera orbit and front view change the rendered image', async ({page}) => {
+  const canvas=page.locator('canvas');
+  const before=await canvas.screenshot();
+  const rect=await canvas.boundingBox();
+  await page.mouse.move(rect.x+rect.width*.4,rect.y+rect.height*.4);
+  await page.mouse.down();await page.mouse.move(rect.x+rect.width*.6,rect.y+rect.height*.5,{steps:8});await page.mouse.up();
+  const orbited=await canvas.screenshot();
+  expect(orbited.equals(before)).toBe(false);
+  await page.getByRole('button',{name:'Front',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Front',exact:true})).toHaveAttribute('aria-pressed','true');
+  expect((await canvas.screenshot()).equals(orbited)).toBe(false);
+});
