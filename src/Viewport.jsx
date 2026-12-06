@@ -1,23 +1,28 @@
 import React, { Component, forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
-import { BufferGeometry, BufferAttribute, Color, EdgesGeometry } from 'three';
+import { BufferGeometry, BufferAttribute, Color, EdgesGeometry, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { colorIndex } from './engine/project.js';
 
 function Controls({panel,mode,fitToken}) {
-  const {camera,gl,invalidate}=useThree();
+  const {camera,gl,invalidate,size:viewport}=useThree();
   const controls=useMemo(()=>new OrbitControls(camera,gl.domElement),[camera,gl]);
   useEffect(()=>{controls.connect(gl.domElement);controls.enableDamping=false;controls.addEventListener('change',invalidate);controls.minDistance=10;return()=>{controls.removeEventListener('change',invalidate);controls.dispose();};},[controls,invalidate]);
   useEffect(()=>{
     if(!panel)return;
-    const size=Math.max(panel.width,panel.height,100),aspect=gl.domElement.clientWidth/Math.max(1,gl.domElement.clientHeight);
-    const distance=size*1.6/Math.min(1,aspect);
-    camera.up.set(0,1,0);
-    if(mode==='front')camera.position.set(0,0,distance);
-    else if(mode==='side')camera.position.set(distance,0,panel.depth*.5);
-    else camera.position.set(size*.78,-size*.85,distance*.88);
-    controls.target.set(0,0,panel.depth*.3);camera.near=.1;camera.far=size*100;camera.updateProjectionMatrix();controls.update();invalidate();
-  },[camera,controls,gl,invalidate,panel?.width,panel?.height,mode,fitToken]);
+    const aspect=viewport.width/Math.max(1,viewport.height),center=new Vector3(0,0,panel.depth/2);
+    const direction=new Vector3(...(mode==='front'?[0,0,1]:mode==='side'?[1,0,0]:[.65,-.7,1])).normalize();
+    const right=new Vector3().crossVectors(new Vector3(0,1,0),direction).normalize(),up=new Vector3().crossVectors(direction,right).normalize();
+    const tanV=Math.tan(camera.fov*Math.PI/360),tanH=tanV*aspect;
+    let distance=5;
+    for(const x of [-panel.width/2,panel.width/2])for(const y of [-panel.height/2,panel.height/2])for(const z of [-panel.depth/2,panel.depth/2]){
+      const corner=new Vector3(x,y,z),toward=corner.dot(direction);
+      distance=Math.max(distance,toward+Math.abs(corner.dot(right))/tanH,toward+Math.abs(corner.dot(up))/tanV);
+    }
+    distance=distance*1.14+1;
+    camera.up.set(0,1,0);camera.position.copy(center).addScaledVector(direction,distance);controls.target.copy(center);
+    camera.near=.1;camera.far=distance+Math.hypot(panel.width,panel.height,panel.depth)*100;camera.updateProjectionMatrix();controls.update();invalidate();
+  },[camera,controls,invalidate,viewport.width,viewport.height,panel?.width,panel?.height,panel?.depth,mode,fitToken]);
   return null;
 }
 function Chunk({panel,start,end,project,onSelect}) {
@@ -71,6 +76,6 @@ const Viewport=forwardRef(function Viewport(props,ref){
   return <div className="viewport" data-testid="viewport"><SceneBoundary key={recovery}><Canvas frameloop="demand" dpr={[1,1.5]} camera={{fov:38,position:[800,-800,1300],near:.1,far:100000}} gl={{antialias:true,preserveDrawingBuffer:false}} onCreated={({gl})=>{
     const canvas=gl.domElement;
     canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();setContextLost(true);},{once:true});
-  }} onPointerMissed={()=>props.onSelect(null)} fallback={<div className="graphics-fallback">WebGL2 is unavailable. Saving and exporting remain available.</div>}><Scene {...props} ref={ref}/></Canvas></SceneBoundary>{contextLost&&<div className="graphics-fallback" role="alert"><strong>Graphics context lost</strong><p>Your project is preserved.</p><button type="button" onClick={()=>{setContextLost(false);setRecovery(n=>n+1);}}>Restore preview</button></div>}</div>;
+  }} fallback={<div className="graphics-fallback">WebGL2 is unavailable. Saving and exporting remain available.</div>}><Scene {...props} ref={ref}/></Canvas></SceneBoundary>{contextLost&&<div className="graphics-fallback" role="alert"><strong>Graphics context lost</strong><p>Your project is preserved.</p><button type="button" onClick={()=>{setContextLost(false);setRecovery(n=>n+1);}}>Restore preview</button></div>}</div>;
 });
 export default Viewport;
