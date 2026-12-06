@@ -60,6 +60,16 @@ Fabrication dimensions use millimetres. The parts ZIP contains individually name
 
 Keep part IDs (for example `R01-C01`) with the printed parts so they can be identified during assembly. Follow the manifest and front-view SVG for placement; do not assume a mirrored or back view. The flat-back geometry is intended to sit on a print surface. Printer-bed fit and minimum-feature messages are advisories based on entered settings, not guarantees for a particular printer, material, slicer, orientation, or process. Inspect each STL in your slicer and validate the physical result before use. The app does not provide backing, mounting hardware, paper templates, or STEP/CAD exports.
 
+## Architecture and performance
+
+- `src/engine/`: versioned parameter validation, deterministic fields and canonical closed tile solids.
+- `src/workers/`: revision-tagged generation and cancellable snapshot exports off the UI thread.
+- `src/Viewport.jsx`: merged low-poly chunks, demand rendering, picking and camera controls.
+- `src/studio.jsx`: bounded history, IndexedDB autosave/recovery and worker lifecycle.
+- `src/export/`: validated binary STL, ZIP, manifest and front-view assembly map.
+
+
+
 ## Limits and privacy
 
 The project schema permits at most 10,000 tiles; 2,500 or fewer are recommended for a more manageable interactive project. These are application limits/guidance, not measured performance guarantees. Work, autosave, and exports are handled locally in the browser; the app does not upload designs, use a backend, or fetch fonts from a service.

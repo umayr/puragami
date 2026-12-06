@@ -61,11 +61,11 @@ try {
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const after=await page.evaluate(()=>({...window.__glMetrics}));
   report.paletteLifecycle={edits:30,buffersBefore:before.created-before.deleted,buffersAfter:after.created-after.deleted};
-  report.idleDrawCalls=await page.evaluate(async()=>{const before=window.__glMetrics.draws;await new Promise(resolve=>{let n=0;const frame=()=>{if(++n>=30)resolve();else requestAnimationFrame(frame);};requestAnimationFrame(frame);});return window.__glMetrics.draws-before;});
+  report.idleDrawCalls=await page.evaluate(async()=>{const frames=()=>new Promise(resolve=>{let n=0;const frame=()=>{if(++n>=40)resolve();else requestAnimationFrame(frame);};requestAnimationFrame(frame);});await frames();const before=window.__glMetrics.draws;await frames();return window.__glMetrics.draws-before;});
   await page.getByRole('button',{name:'Tidal rhythm',exact:true}).click();await page.getByText('Preview ready',{exact:true}).waitFor();
   await page.locator('.sidebar').evaluate(element=>{element.scrollTop=0;});
   await mkdir('docs/screenshots',{recursive:true});await page.screenshot({path:'docs/screenshots/studio-desktop.png',fullPage:true});
-  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'docs/screenshots/studio-mobile.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().right<=0);await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await page.screenshot({path:'docs/screenshots/studio-mobile.png',fullPage:true});
   await writeFile('docs/performance.json',JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report,null,2));
   if(errors.length)process.exitCode=1;
 }finally{await browser.close();}
