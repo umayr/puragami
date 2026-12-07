@@ -1,39 +1,93 @@
+import { fieldValue } from './fields.js';
+
 export const PALETTES = [
   { name: 'Terracotta', colors: ['#f1d4bc','#e7b18f','#d68b68','#b86144','#84432f'] },
   { name: 'Limestone', colors: ['#ece8dc','#d5d0be','#bbb39e','#9b927e','#746e60'] },
   { name: 'Ocean', colors: ['#d8f3dc','#95d5b2','#52b69a','#168aad','#184e77'] },
   { name: 'Sunset', colors: ['#ffcdb2','#ffb4a2','#e5989b','#b5838d','#6d6875'] },
-  { name: 'Spectrum', colors: ['#264653','#2a9d8f','#e9c46a','#f4a261','#e76f51'] }
+  { name: 'Spectrum', colors: ['#264653','#2a9d8f','#e9c46a','#f4a261','#e76f51'] },
 ];
-const defaults = {schemaVersion:1,generatorVersion:1,title:'Tidal study',layout:{rows:20,columns:20,tileSize:30,gap:1},shape:{family:'taper',minHeight:6,maxHeight:60,baseThickness:2,taper:.32,offsetX:.12,offsetY:-.06,rotation:0,alternate:false},field:{type:'wave',frequency:1.6,angle:35,phase:0,centerX:.5,centerY:.5,radius:.6,falloff:2,invert:false,seed:42,octaves:3},palette:{colors:[...PALETTES[0].colors],mode:'height'},print:{bedX:220,bedY:220,bedZ:250,minFeature:1},view:{edges:false,lightAngle:45,background:'#e9e8e2'}};
-const clone = x => JSON.parse(JSON.stringify(x));
-export function createDefaultProject(){ return clone(defaults); }
-const number=(v,path,min,max,integer=false)=>{if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max||(integer&&!Number.isInteger(v))) throw Error(`${path} is invalid`);return v;};
-export function validateProject(value){
- if(!value||typeof value!=='object'||Array.isArray(value)) throw Error('project must be an object');
- const d=createDefaultProject();
- for(const k of Object.keys(d)) if(!(k in value)) throw Error(`${k} is required`);
- if(value.schemaVersion!==1||value.generatorVersion!==1) throw Error('unsupported project version');
- const p=clone(d); p.title=value.title;
- if(typeof p.title!=='string'||p.title.length>80) throw Error('title is invalid');
- const obj=(k)=>{if(!value[k]||typeof value[k]!=='object'||Array.isArray(value[k]))throw Error(`${k} is invalid`);return value[k];};
- const l=obj('layout'),s=obj('shape'),f=obj('field'),pal=obj('palette'),pr=obj('print'),vw=obj('view');
- p.layout={rows:number(l.rows,'layout.rows',1,100,true),columns:number(l.columns,'layout.columns',1,100,true),tileSize:number(l.tileSize,'layout.tileSize',5,200),gap:number(l.gap,'layout.gap',.5,20)};if(p.layout.rows*p.layout.columns>10000)throw Error('layout grid too large');
- p.shape={family:s.family,minHeight:number(s.minHeight,'shape.minHeight',1,200),maxHeight:number(s.maxHeight,'shape.maxHeight',1,200),baseThickness:number(s.baseThickness,'shape.baseThickness',.2,20),taper:number(s.taper,'shape.taper',.05,.95),offsetX:number(s.offsetX,'shape.offsetX',-.45,.45),offsetY:number(s.offsetY,'shape.offsetY',-.45,.45),rotation:number(s.rotation,'shape.rotation',0,270),alternate:s.alternate};
- if(!['taper','peak'].includes(s.family))throw Error('shape.family must be taper or peak');
- if(![0,90,180,270].includes(s.rotation)||typeof s.alternate!=='boolean')throw Error('shape.rotation must be a quarter-turn and alternate must be boolean');
- if(p.shape.baseThickness>=p.shape.minHeight)throw Error('Base thickness must be smaller than minimum height.');
- if(p.shape.minHeight>p.shape.maxHeight)throw Error('Minimum height must not exceed maximum height.');
- if(s.family==='taper'&&(Math.abs(s.offsetX)>(1-s.taper)/2-.01||Math.abs(s.offsetY)>(1-s.taper)/2-.01))throw Error('shape.offset exceeds taper bounds');
- p.field={type:f.type,frequency:number(f.frequency,'field.frequency',.1,12),angle:number(f.angle,'field.angle',0,360),phase:number(f.phase,'field.phase',0,360),centerX:number(f.centerX,'field.centerX',0,1),centerY:number(f.centerY,'field.centerY',0,1),radius:number(f.radius,'field.radius',.05,2),falloff:number(f.falloff,'field.falloff',.2,8),invert:f.invert,seed:number(f.seed,'field.seed',0,4294967295,true),octaves:number(f.octaves,'field.octaves',1,6,true)};
- if(!['wave','rings','bulge','noise'].includes(f.type)||typeof f.invert!=='boolean')throw Error('field is invalid');
- if(!Array.isArray(pal.colors)||pal.colors.length<1||pal.colors.length>8||pal.colors.some(c=>typeof c!=='string'||!/^#[0-9a-f]{6}$/i.test(c))||!['height','position','solid'].includes(pal.mode))throw Error('palette is invalid');p.palette={colors:[...pal.colors],mode:pal.mode};
- p.print={bedX:number(pr.bedX,'print.bedX',5,1000),bedY:number(pr.bedY,'print.bedY',5,1000),bedZ:number(pr.bedZ,'print.bedZ',5,1000),minFeature:number(pr.minFeature,'print.minFeature',.1,5)};
- if(typeof vw.edges!=='boolean'||!/^#[0-9a-f]{6}$/i.test(vw.background))throw Error('view is invalid');p.view={edges:vw.edges,lightAngle:number(vw.lightAngle,'view.lightAngle',0,360),background:vw.background};return p;
+export const PRINTERS = [
+  {id:'a1-mini', name:'Bambu Lab A1 mini', bedX:180, bedY:180, bedZ:180},
+  {id:'a1', name:'Bambu Lab A1', bedX:256, bedY:256, bedZ:256},
+  {id:'p1s', name:'Bambu Lab P1S', bedX:256, bedY:256, bedZ:256},
+];
+export const SHAPES = [['taper','Tapered block'],['peak','Faceted peak'],['ridge','Ridge'],['coral','Coral cup']];
+export const BASES = [['straight','Straight'],['bevel','Bevelled foot'],['step','Stepped plinth']];
+const field = {type:'wave',frequency:1.6,angle:35,phase:0,centerX:.5,centerY:.5,radius:.6,falloff:2,invert:false,seed:42,octaves:3};
+const print = {preset:'custom',bedX:220,bedY:220,bedZ:250,minFeature:1,margin:5,spacing:3,nozzle:.4,engrave:true};
+const dimensionsDefault = {rows:20,columns:20,tileSize:30,gap:1,footprint:'square'};
+const defaults = {
+  schemaVersion:2,generatorVersion:2,title:'Tidal study',layout:dimensionsDefault,
+  shape:{family:'taper',base:'straight',baseInset:.1,minHeight:6,maxHeight:60,baseThickness:2,taper:.32,offsetX:.12,offsetY:-.06,rotation:0,alternate:false,ridge:.6,cupDepth:.45,lobes:6},
+  field,palette:{colors:PALETTES[0].colors,mode:'height',anchor:{field,rows:20,columns:20}},print,
+  view:{edges:false,wireframe:false,lightAngle:45,background:'#e9e8e2'},
+};
+export function createDefaultProject(){return structuredClone(defaults);}
+const number=(v,path,min,max,int=false)=>{
+  if(!Number.isFinite(v)||v<min||v>max||(int&&!Number.isInteger(v)))throw Error(`${path} must be ${int?'an integer':'a number'} from ${min} to ${max}.`);
+  return v;
+};
+const flag=(v,path)=>{if(typeof v!=='boolean')throw Error(`${path} must be true or false.`);return v;};
+const choice=(v,path,values)=>{if(!values.includes(v))throw Error(`${path} must be one of ${values.join(', ')}.`);return v;};
+const color=(v,path)=>{if(typeof v!=='string'||!/^#[0-9a-f]{6}$/i.test(v))throw Error(`${path} must be an RGB hex colour.`);return v;};
+const object=(v,path)=>{if(!v||typeof v!=='object'||Array.isArray(v))throw Error(`${path} must be an object.`);return v;};
+const count=(v,path)=>number(v,path,1,100,true);
+function validateField(input,path) {
+  const f=object(input,path),n=(key,min,max,int)=>number(f[key],`${path}.${key}`,min,max,int);
+  return {type:choice(f.type,`${path}.type`,['wave','rings','bulge','noise']),frequency:n('frequency',.1,12),angle:n('angle',0,360),phase:n('phase',0,360),centerX:n('centerX',0,1),centerY:n('centerY',0,1),radius:n('radius',.05,2),falloff:n('falloff',.2,8),invert:flag(f.invert,`${path}.invert`),seed:n('seed',0,4294967295,true),octaves:n('octaves',1,6,true)};
 }
-export function parseProject(text){if(typeof text!=='string'||new TextEncoder().encode(text).byteLength>1048576)throw Error('project JSON exceeds 1MiB');return validateProject(JSON.parse(text));}
-export function dimensions(project){const p=validateProject(project);return {width:p.layout.columns*p.layout.tileSize+(p.layout.columns-1)*p.layout.gap,height:p.layout.rows*p.layout.tileSize+(p.layout.rows-1)*p.layout.gap,depth:p.shape.maxHeight,count:p.layout.rows*p.layout.columns};}
-const presetNames = ['Tidal rhythm', 'Orbital', 'Soft terrain', 'Wild strata'];
-const descriptions = ['A quiet, directional flow', 'Concentric peaks in motion', 'A landscape of gentle contours', 'Seeded, organic variation'];
-export const PRESETS=['wave','rings','bulge','noise'].map((type,i)=>{const project=createDefaultProject();project.title=presetNames[i];project.field.type=type;if(i===1){project.shape.family='peak';project.field.frequency=1.1;project.field.radius=.85;}if(i===2){project.shape.taper=.6;project.shape.offsetX=0;project.shape.offsetY=0;project.field.radius=.65;}if(i===3){project.shape.family='peak';project.palette.colors=[...PALETTES[1].colors];}return {id:type,name:presetNames[i],description:descriptions[i],project};});
-export function colorIndex(p,tile){const n=p.palette.colors.length;if(p.palette.mode==='solid')return 0;const v=p.palette.mode==='position'?(tile.column/(p.layout.columns-1||1)):tile.value;return Math.min(n-1,Math.floor(Math.max(0,Math.min(.999999,v??0))*n));}
+export function validateProject(input){
+  const value=object(input,'Project');
+  const legacy=value.schemaVersion===1&&value.generatorVersion===1;
+  if(!legacy&&(value.schemaVersion!==2||value.generatorVersion!==2))throw Error('Unsupported project version.');
+  const {title}=value;
+  if(typeof title!=='string'||title.length>80||/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/.test(title)||/(?:[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF])/.test(title))throw Error('Title is invalid.');
+  const l=object(value.layout,'Layout'),s=object(value.shape,'Shape'),p=object(value.palette,'Palette'),pr=object(value.print,'Print profile'),vw=object(value.view,'View');
+  const layout={rows:count(l.rows,'Rows'),columns:count(l.columns,'Columns'),tileSize:number(l.tileSize,'Tile size',5,200),gap:number(l.gap,'Gap',.5,20),footprint:legacy?'square':choice(l.footprint,'Footprint',['square','hex'])};
+  if(layout.rows*layout.columns>10000)throw Error('Layout exceeds 10,000 tiles.');
+  const shape={family:choice(s.family,'Shape',legacy?['taper','peak']:SHAPES.map(([id])=>id)),base:legacy?'straight':choice(s.base,'Base profile',BASES.map(([id])=>id)),baseInset:legacy?.1:number(s.baseInset,'Base inset',.02,.22),minHeight:number(s.minHeight,'Minimum height',1,200),maxHeight:number(s.maxHeight,'Maximum height',1,200),baseThickness:number(s.baseThickness,'Base thickness',.2,20),taper:number(s.taper,'Taper',.05,.95),offsetX:number(s.offsetX,'Offset X',-.45,.45),offsetY:number(s.offsetY,'Offset Y',-.45,.45),rotation:number(s.rotation,'Rotation',0,legacy?270:360),alternate:flag(s.alternate,'Alternate rotation'),ridge:legacy?.6:number(s.ridge,'Ridge span',.05,.9),cupDepth:legacy?.45:number(s.cupDepth,'Cup depth',.1,.85),lobes:legacy?6:number(s.lobes,'Coral lobes',3,12,true)};
+  if(legacy&&![0,90,180,270].includes(shape.rotation))throw Error('Invalid legacy rotation.');
+  if(shape.baseThickness>=shape.minHeight)throw Error('Base thickness must be smaller than minimum height.');
+  if(shape.minHeight>shape.maxHeight)throw Error('Minimum height must not exceed maximum height.');
+  const field=validateField(value.field,'Pattern');
+  if(!Array.isArray(p.colors)||p.colors.length<1||p.colors.length>8)throw Error('Palette must contain 1–8 colours.');
+  const source=legacy?{field,rows:layout.rows,columns:layout.columns}:object(p.anchor,'Colour assignment');
+  const palette={colors:Array.from(p.colors,c=>color(c,'Palette colour')),mode:choice(p.mode,'Colour by',['height','position','solid']),anchor:{rows:count(source.rows,'Colour source rows'),columns:count(source.columns,'Colour source columns'),field:validateField(source.field,'Colour source pattern')}};
+  const basePrint=legacy?{...print,...pr,preset:'custom',engrave:false}:pr;
+  const validatedPrint={preset:choice(basePrint.preset,'Printer',['custom',...PRINTERS.map(p=>p.id)]),bedX:number(basePrint.bedX,'Bed width',5,1000),bedY:number(basePrint.bedY,'Bed depth',5,1000),bedZ:number(basePrint.bedZ,'Build height',5,1000),minFeature:number(basePrint.minFeature,'Minimum feature',.1,5),margin:number(basePrint.margin,'Plate margin',0,50),spacing:number(basePrint.spacing,'Part spacing',.5,30),nozzle:number(basePrint.nozzle,'Nozzle diameter',.2,1.2),engrave:flag(basePrint.engrave,'Engrave IDs')};
+  const view={edges:flag(vw.edges,'Edges'),wireframe:legacy?false:flag(vw.wireframe,'Wireframe'),lightAngle:number(vw.lightAngle,'Light angle',0,360),background:color(vw.background,'Background')};
+  return {schemaVersion:2,generatorVersion:2,title,layout,shape,field,palette,print:validatedPrint,view};
+}
+export function parseProject(text){if(typeof text!=='string'||text.length>1048576||new TextEncoder().encode(text).byteLength>1048576)throw Error('Project JSON exceeds 1 MiB (1MiB).');return validateProject(JSON.parse(text));}
+export function footprintDimensions(layout){return [layout.tileSize,layout.footprint==='hex'?2*layout.tileSize/Math.sqrt(3):layout.tileSize];}
+export function dimensions(project){
+  const {layout,shape}=project,{rows,columns,tileSize:s,gap,footprint}=layout, pitch=s+gap;
+  const hex=footprint==='hex',[w,h]=footprintDimensions(layout);
+  return {width:w+(columns-1)*pitch+(hex&&rows>1?pitch/2:0),height:h+(rows-1)*pitch*(hex?Math.sqrt(3)/2:1),depth:shape.maxHeight,count:rows*columns};
+}
+export function reassignColours(project,mode=project.palette.mode){
+  return {...project,palette:{...project.palette,mode,anchor:{rows:project.layout.rows,columns:project.layout.columns,field:{...project.field}}}};
+}
+const presetNames=['Tidal rhythm','Orbital','Soft terrain','Wild strata','Coral colony','Honeycomb folds'];
+const descriptions=['A quiet, directional flow','Concentric peaks in motion','A landscape of gentle contours','Seeded, organic variation','A reef of scalloped cups','A tessellation of bevelled hexagons'];
+export const PRESETS=['wave','rings','bulge','noise','coral','hex'].map((id,i)=>{
+  const p=createDefaultProject();p.title=presetNames[i];p.field.type=i<4?id:i===4?'noise':'wave';
+  if(i===1){p.shape.family='peak';p.field.frequency=1.1;p.field.radius=.85;}
+  if(i===2){p.shape.taper=.6;p.shape.offsetX=0;p.shape.offsetY=0;p.field.radius=.65;}
+  if(i===3){p.shape.family='peak';p.palette.colors=[...PALETTES[2].colors];}
+  if(i===4){p.layout={...p.layout,rows:14,columns:16,footprint:'hex',tileSize:36};Object.assign(p.shape,{family:'coral',base:'bevel',taper:.85,maxHeight:44,offsetX:0,offsetY:0});p.palette.colors=[...PALETTES[3].colors];}
+  if(i===5){p.layout.footprint='hex';Object.assign(p.shape,{family:'ridge',base:'step',rotation:25,ridge:.78,maxHeight:35});}
+  return {id,name:presetNames[i],description:descriptions[i],project:reassignColours(p)};
+});
+export function colorIndex(p,tile){
+  const {mode,anchor,colors}=p.palette;
+  if(mode==='solid')return 0;
+  const c=Math.min(tile.column??0,anchor.columns-1),r=Math.min(tile.row??0,anchor.rows-1);
+  const v=mode==='position'?c/(anchor.columns-1||1):fieldValue(anchor,(c+.5)/anchor.columns,1-(r+.5)/anchor.rows);
+  return Math.min(colors.length-1,Math.floor(Math.max(0,v)*colors.length));
+}
+export function usePrinterPreset(project,id){
+  const preset=PRINTERS.find(p=>p.id===id);
+  return {...project,print:{...project.print,...(preset?{bedX:preset.bedX,bedY:preset.bedY,bedZ:preset.bedZ,margin:5,spacing:3,nozzle:.4}:{}),preset:preset?.id??'custom'}};
+}

@@ -63,6 +63,7 @@ export function useProject() {
   const update=useCallback((group,key,value)=>{
     const next=structuredClone(current.current);
     if(group)next[group][key]=value;else next[key]=value;
+    if(group==='print'&&['bedX','bedY','bedZ'].includes(key))next.print.preset='custom';
     apply(next);
   },[apply]);
   const travel=useCallback(direction=>{
@@ -84,7 +85,7 @@ export function downloadBytes(bytes,name,type) {
   link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 const filename=title=>(title.trim().replace(/[^a-z0-9_-]+/gi,'-').slice(0,70)||'relief');
-export function downloadProject(project){downloadBytes(JSON.stringify(project,null,2),`${filename(project.title)}.relief.json`,'application/json');}
+export function downloadProject(project){downloadBytes(JSON.stringify(project,null,2),`${filename(project.title)}.puragami.json`,'application/json');}
 export async function openProjectFile(file){if(file.size>1048576)throw Error('Project JSON exceeds 1 MiB.');return parseProject(await file.text());}
 
 export function useStudioWorker(project) {
@@ -120,7 +121,7 @@ export function useStudioWorker(project) {
   },[geometryKey,epoch]);
   const startExport=useCallback((kind,row,column)=>{
     if(exportJob.current||!worker.current||readyKey!==geometryKey||busy||error)return;
-    const id=crypto.randomUUID(),snapshot=structuredClone(latest.current),label=kind==='package'?'Building print package':'Preparing selected part';
+    const id=crypto.randomUUID(),snapshot=structuredClone(latest.current),label=kind==='plates'?'Packing printer plates':kind==='package'?'Building print package':'Preparing selected part';
     exportJob.current={id,label};setJob({label,progress:0});setError(null);
     worker.current.postMessage({type:'export',kind,row,column,id,project:snapshot,filename:filename(snapshot.title)});
   },[readyKey,geometryKey,busy,error]);
@@ -128,5 +129,5 @@ export function useStudioWorker(project) {
     if(!exportJob.current)return;
     worker.current?.terminate();worker.current=null;exportJob.current=null;setJob(null);setEpoch(n=>n+1);
   },[]);
-  return {panel,busy,error,canExport:readyKey===geometryKey&&!!worker.current&&!busy&&!error,retry:()=>{exportJob.current=null;setJob(null);setError(null);setEpoch(n=>n+1);},clearError:()=>{setError(null);if(!worker.current||readyKey!==geometryKey)setEpoch(n=>n+1);},job,exportPart:(r,c)=>startExport('part',r,c),exportPackage:()=>startExport('package'),cancelExport};
+  return {panel,busy,error,canExport:readyKey===geometryKey&&!!worker.current&&!busy&&!error,retry:()=>{exportJob.current=null;setJob(null);setError(null);setEpoch(n=>n+1);},clearError:()=>{setError(null);if(!worker.current||readyKey!==geometryKey)setEpoch(n=>n+1);},job,exportPart:(r,c)=>startExport('part',r,c),exportPackage:()=>startExport('package'),exportPlates:()=>startExport('plates'),cancelExport};
 }

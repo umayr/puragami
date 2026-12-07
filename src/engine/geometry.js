@@ -1,60 +1,84 @@
-import { dimensions, validateProject } from './project.js';
+import { dimensions, footprintDimensions, validateProject } from './project.js';
+import { fieldValue } from './fields.js';
+export { fieldValue };
 
-const clamp = x => Math.max(0, Math.min(1, x));
-const mix = (a,b,t) => a+(b-a)*t;
-function hash(x,y,seed) {
-  let n = Math.imul(x,374761393)^Math.imul(y,668265263)^seed;
-  n = Math.imul(n^(n>>>13),1274126177);
-  return ((n^(n>>>16))>>>0)/4294967295;
+const SQRT3=Math.sqrt(3);
+const radians=degrees=>degrees*Math.PI/180;
+const exact=value=>Math.round(value*1e12)/1e12||0;
+export function tilePlacement(project,row,column) {
+  const {layout,shape}=project, {width,height}=dimensions(project), [w,h]=footprintDimensions(layout),pitch=w+layout.gap;
+  const hex=layout.footprint==='hex',symmetry=hex?60:90;
+  const angle=shape.rotation+(shape.alternate&&(row+column)%2?180:0);
+  const assemblyAngle=Math.round(angle/symmetry)*symmetry;
+  const co=exact(Math.cos(radians(assemblyAngle))), si=exact(Math.sin(radians(assemblyAngle)));
+  const x=-width/2+(column+(hex&&row%2?.5:0))*pitch+w/2,y=height/2-row*pitch*(hex?SQRT3/2:1)-h/2;
+  return {x,y,w,h,assemblyAngle,residual:angle-assemblyAngle,transform:[co,si,0,0,-si||0,co,0,0,0,0,1,0,x-co*w/2+si*h/2,y-si*w/2-co*h/2,0,1]};
 }
-function noise(x,y,seed) {
-  const ix=Math.floor(x), iy=Math.floor(y), fx=x-ix, fy=y-iy;
-  const sx=fx*fx*(3-2*fx), sy=fy*fy*(3-2*fy);
-  return mix(mix(hash(ix,iy,seed),hash(ix+1,iy,seed),sx),mix(hash(ix,iy+1,seed),hash(ix+1,iy+1,seed),sx),sy);
-}
-export function fieldValue(project,u,v) {
-  const f=project.field, phase=f.phase*Math.PI/180;
-  let value;
-  if(f.type==='wave') {
-    const a=f.angle*Math.PI/180;
-    value=.5+.5*Math.sin(((u-.5)*Math.cos(a)+(v-.5)*Math.sin(a))*Math.PI*2*f.frequency+phase);
-  } else if(f.type==='rings') {
-    value=.5+.5*Math.cos(Math.hypot(u-f.centerX,v-f.centerY)/f.radius*Math.PI*2*f.frequency+phase);
-  } else if(f.type==='bulge') {
-    value=Math.max(0,1-Math.hypot(u-f.centerX,v-f.centerY)/f.radius)**f.falloff;
-  } else {
-    let total=0, weight=0, amp=1, freq=f.frequency;
-    for(let i=0;i<f.octaves;i++) { total+=amp*noise(u*freq+17,v*freq+31,(f.seed+i*1013)>>>0);weight+=amp;amp*=.5;freq*=2; }
-    value=total/weight;
-  }
-  return clamp(f.invert?1-value:value);
+function perimeter(w,h,hex) {
+  const x=w/2,y=h/2;
+  return hex?[[-x,-y/2],[0,-y],[x,-y/2],[x,y/2],[0,y],[-x,y/2]]:[[-x,-y],[x,-y],[x,y],[-x,y]];
 }
 export function generateTile(project,row,column,trusted=false) {
-  const p=trusted?project:validateProject(project), {rows,columns,tileSize:s,gap}=p.layout;
-  if(!Number.isInteger(row)||row<0||row>=rows||!Number.isInteger(column)||column<0||column>=columns) throw Error('Tile index out of range');
+  const p=trusted?project:validateProject(project),{rows,columns}=p.layout,s=p.shape,hex=p.layout.footprint==='hex';
+  if(!Number.isInteger(row)||row<0||row>=rows||!Number.isInteger(column)||column<0||column>=columns)throw Error('Tile index out of range');
   const value=fieldValue(p,(column+.5)/columns,1-(row+.5)/rows);
-  const height=p.shape.minHeight+(p.shape.maxHeight-p.shape.minHeight)*value, b=p.shape.baseThickness;
-  const vertices=[[0,0,0],[s,0,0],[s,s,0],[0,s,0],[0,0,b],[s,0,b],[s,s,b],[0,s,b]];
-  const faces=[[0,2,1],[0,3,2]];
-  for(let i=0;i<4;i++){const j=(i+1)%4;faces.push([i,j,4+j],[i,4+j,4+i]);}
-  const cx=s*(.5+p.shape.offsetX), cy=s*(.5+p.shape.offsetY);
-  if(p.shape.family==='peak') {
-    vertices.push([cx,cy,height]);
-    for(let i=0;i<4;i++) faces.push([4+i,4+(i+1)%4,8]);
-  } else {
-    const a=s*p.shape.taper/2;
-    vertices.push([cx-a,cy-a,height],[cx+a,cy-a,height],[cx+a,cy+a,height],[cx-a,cy+a,height]);
-    for(let i=0;i<4;i++){const j=(i+1)%4;faces.push([4+i,4+j,8+j],[4+i,8+j,8+i]);}
-    faces.push([8,9,10],[8,10,11]);
+  const {x,y,w,h,residual,transform,assemblyAngle}=tilePlacement(p,row,column),ring=perimeter(w,h,hex),n=ring.length,b=s.baseThickness;
+  const height=s.minHeight+(s.maxHeight-s.minHeight)*value, relief=height-b;
+  const vertices=[],faces=[];
+  const add=(v,z)=>{const start=vertices.length/3;for(const [a,d] of v)vertices.push(w/2+a,h/2+d,typeof z==='function'?z((vertices.length/3)-start):z);return start;};
+  const sides=(low,high,length)=>{for(let i=0;i<length;i++){const j=(i+1)%length;faces.push(low+i,low+j,high+j,low+i,high+j,high+i);}};
+  const inset=s.base==='straight'?1:1-2*s.baseInset;
+  const foot=ring.map(([a,d])=>[a*inset,d*inset]);
+  add(foot,0);
+  for(let i=1;i<n-1;i++)faces.push(0,i+1,i);
+  const bottom=foot.map(([a,d])=>({x:w/2+a,y:h/2+d}));
+  let lower=0;
+  if(s.base==='step'){const lip=add(foot,b*.5);sides(lower,lip,n);lower=lip;}
+  if(s.base!=='straight'){const lip=add(ring,b*.78);sides(lower,lip,n);lower=lip;}
+  const shoulder=add(ring,b);sides(lower,shoulder,n);
+  const co=exact(Math.cos(radians(residual))),si=exact(Math.sin(radians(residual)));
+  const rotated=(a,d)=>[co*a-si*d,si*a+co*d];
+  const offset=rotated(w*s.offsetX,h*s.offsetY);
+  // Fit the cap as a unit to the polygon's interior half-planes. Base footprint never rotates off lattice.
+  const fit=points=>{
+    let scale=1;
+    for(let i=0;i<n;i++){
+      const [a,d]=ring[i],[c,e]=ring[(i+1)%n],nx=e-d,ny=a-c,limit=(nx*a+ny*d)*.98;
+      for(const [px,py] of points){const outward=nx*px+ny*py;if(outward>limit)scale=Math.min(scale,limit/outward);}
+    }
+    return points.map(([a,d])=>[a*scale,d*scale]);
+  };
+  const capPoint=(a,d)=>{const [u,v]=rotated(a,d);return [offset[0]+u,offset[1]+v];};
+  if(s.family==='peak'){
+    const peak=add(fit([offset]),height);for(let i=0;i<n;i++)faces.push(shoulder+i,shoulder+(i+1)%n,peak);
+  }else if(s.family==='coral'){
+    // Interpolate perimeter samples along each sector, then round into scalloped cups.
+    const subdivisions=24/n, length=24;
+    const mouth=fit(Array.from({length},(_,i)=>{
+      const a=i*2*Math.PI/length+radians(hex?-150:-135),r=s.taper*(.83+.15*Math.cos(i*2*Math.PI/length*s.lobes));
+      return capPoint(Math.cos(a)*w/2*r,Math.sin(a)*h/2*r);
+    }));
+    const crest=i=>height-relief*.15*(1-Math.cos(i*2*Math.PI/length*s.lobes))/2;
+    const outer=add(mouth,crest);
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n,edge=i*subdivisions;
+      faces.push(shoulder+i,shoulder+j,outer+(edge+subdivisions)%length);
+      for(let k=subdivisions;k>0;k--)faces.push(shoulder+i,outer+(edge+k)%length,outer+edge+k-1);
+    }
+    const center=mouth.reduce(([a,d],[c,e])=>[a+c/length,d+e/length],[0,0]);
+    const innerPoints=mouth.map(([a,d])=>[center[0]+(a-center[0])*.68,center[1]+(d-center[1])*.68]);
+    const inner=add(innerPoints,i=>crest(i)-relief*s.cupDepth*.1);
+    const floor=add([center],height-relief*s.cupDepth);
+    sides(outer,inner,length);
+    for(let i=0;i<length;i++)faces.push(inner+i,inner+(i+1)%length,floor);
+  }else{
+    const top=fit(ring.map(([a,d])=>capPoint(a*s.taper,d*s.taper*(s.family==='ridge'?1-s.ridge:1))));
+    const upper=add(top,height);sides(shoulder,upper,n);
+    for(let i=1;i<n-1;i++)faces.push(upper,upper+i,upper+i+1);
   }
-  const positions=new Float32Array(faces.flatMap(face=>face.flatMap(i=>vertices[i])));
-  const width=columns*s+(columns-1)*gap, panelHeight=rows*s+(rows-1)*gap;
-  const theta=(p.shape.rotation+(p.shape.alternate&&(row+column)%2?180:0))*Math.PI/180;
-  // Rounded quarter-turn coefficients avoid small trigonometric placement drift.
-  const co=Math.round(Math.cos(theta))||0, si=Math.round(Math.sin(theta))||0;
-  const x=-width/2+column*(s+gap), y=panelHeight/2-s-row*(s+gap);
-  const transform=[co,si,0,0,-si,co,0,0,0,0,1,0,x+s/2-co*s/2+si*s/2,y+s/2-si*s/2-co*s/2,0,1];
-  return {id:`R${String(row+1).padStart(2,'0')}-C${String(column+1).padStart(2,'0')}`,row,column,height,value,positions,transform};
+  const positions=new Float32Array(faces.length*3);
+  for(let i=0;i<faces.length;i++){const at=faces[i]*3;positions[i*3]=vertices[at];positions[i*3+1]=vertices[at+1];positions[i*3+2]=vertices[at+2];}
+  return {id:`R${String(row+1).padStart(2,'0')}-C${String(column+1).padStart(2,'0')}`,row,column,height,value,positions,transform,bottom,center:[x,y],assemblyAngle};
 }
 export function validateMesh(positions) {
   const errors=[],min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
@@ -81,23 +105,25 @@ export function validateMesh(positions) {
   if(volume<=epsilon**3) errors.push('Nonpositive enclosed volume');
   return {valid:errors.length===0,errors:[...new Set(errors)],volume,bounds:{min,max},triangles:positions.length/9};
 }
+export function placeTile(tile,positions,offset) {
+  const {positions:local,transform:m,bottom:unused,...metadata}=tile;
+  for(let i=0;i<local.length;i+=3){const x=local[i],y=local[i+1];positions[offset+i]=m[0]*x+m[4]*y+m[12];positions[offset+i+1]=m[1]*x+m[5]*y+m[13];positions[offset+i+2]=local[i+2];}
+  return {...metadata,start:offset/3,count:local.length/3};
+}
 export function generatePanel(project) {
-  const p=validateProject(project),d=dimensions(p),tiles=[];
-  const verticesPerTile=p.shape.family==='peak'?42:60;
-  const positions=new Float32Array(d.count*verticesPerTile*3);
-  let cursor=0;
-  for(let row=0;row<p.layout.rows;row++) for(let column=0;column<p.layout.columns;column++) {
-    const tile=generateTile(p,row,column,true),m=tile.transform,start=cursor/3;
-    for(let i=0;i<tile.positions.length;i+=3){const x=tile.positions[i],y=tile.positions[i+1];positions[cursor++]=m[0]*x+m[4]*y+m[12];positions[cursor++]=m[1]*x+m[5]*y+m[13];positions[cursor++]=tile.positions[i+2];}
-    const {positions:unused,...metadata}=tile;tiles.push({...metadata,start,count:tile.positions.length/3});
-  }
+  const p=validateProject(project),d=dimensions(p),tiles=[],first=generateTile(p,0,0,true),stride=first.positions.length;
+  const positions=new Float32Array(d.count*stride);
+  for(let i=0;i<d.count;i++)tiles.push(placeTile(i===0?first:generateTile(p,Math.floor(i/p.layout.columns),i%p.layout.columns,true),positions,i*stride));
   return {...d,positions,tiles};
 }
 export function printWarnings(project,tile) {
-  const {layout,shape,print}=project,warnings=[];
-  if(layout.tileSize>print.bedX||layout.tileSize>print.bedY||tile.height>print.bedZ)warnings.push('Part exceeds the selected printer build volume.');
+  const {layout,shape,print}=project,warnings=[],[w,d]=footprintDimensions(layout);
+  if(w>print.bedX||d>print.bedY||tile.height>print.bedZ)warnings.push('Part exceeds the selected printer build volume.');
+  else if(w>print.bedX-2*print.margin||d>print.bedY-2*print.margin)warnings.push('Part does not fit inside the packed plate margin.');
   if(shape.family==='peak')warnings.push('Sharp peak: tip fidelity depends on nozzle and layer settings.');
+  if(shape.family==='coral')warnings.push('Inspect the coral rim and low cup layers in your slicer.');
   if(shape.family==='taper'&&layout.tileSize*shape.taper<print.minFeature)warnings.push('Top plateau is smaller than your minimum feature advisory.');
   if(shape.baseThickness<print.minFeature)warnings.push('Base thickness is below your minimum feature advisory.');
+  if(shape.base!=='straight'&&layout.tileSize*shape.baseInset>shape.baseThickness*.78)warnings.push('The inset foot may require support under the wider base.');
   return warnings;
 }

@@ -1,51 +1,88 @@
 import { BufferGeometry, BufferAttribute, Mesh } from 'three';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { zipSync, strToU8 } from 'fflate';
-import { validateProject, colorIndex, dimensions } from '../engine/project.js';
-import { generateTile, validateMesh } from '../engine/geometry.js';
+import { colorIndex, dimensions, footprintDimensions, PRINTERS, validateProject } from '../engine/project.js';
+import { generateTile, tilePlacement, validateMesh } from '../engine/geometry.js';
+import { engraveBack } from './engraving.js';
+import { packPlates, encodePlate } from './plates.js';
 
+function forPrinting(project,row,column){
+  const tile=generateTile(project,row,column,true),mark=engraveBack(tile,project);
+  // The engraving path verifies its new geometry before accepting it.
+  if(!mark.marked){const check=validateMesh(mark.positions);if(!check.valid)throw Error(`${tile.id}: ${check.errors.join('; ')}`);}
+  return {...tile,positions:mark.positions,mark:{text:mark.text,marked:mark.marked,reason:mark.reason}};
+}
 function encodeTile(tile) {
-  const check=validateMesh(tile.positions);
-  if(!check.valid)throw Error(`${tile.id}: ${check.errors.join('; ')}`);
   const geometry=new BufferGeometry();geometry.setAttribute('position',new BufferAttribute(tile.positions,3));
   const mesh=new Mesh(geometry);
   try {const data=new STLExporter().parse(mesh,{binary:true});return new Uint8Array(data.buffer,data.byteOffset,data.byteLength);}
   finally {geometry.dispose();mesh.material.dispose();}
 }
-export function tileSTL(project,row,column){return encodeTile(generateTile(validateProject(project),row,column,true));}
+export function tileSTL(project,row,column){return encodeTile(forPrinting(validateProject(project),row,column));}
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
-export function assemblySVG(project,tiles) {
-  const p=validateProject(project),{width,height}=dimensions(p),{tileSize:s,gap}=p.layout;
-  const margin=Math.max(15,s*.5),font=Math.min(4,s*.12);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width+margin*2}mm" height="${height+margin*2}mm" viewBox="${-margin} ${-margin} ${width+margin*2} ${height+margin*2}"><title>${escape(p.title)} — assembly map</title><rect x="${-margin}" y="${-margin}" width="${width+2*margin}" height="${height+2*margin}" fill="white"/><text x="0" y="${-margin*.35}" font-family="sans-serif" font-size="${Math.min(margin*.35,6)}">Front view (+Z), top ↑ · mm · ${escape(p.title)}</text>${tiles.map(tile=>{
-    const index=tile.paletteIndex??colorIndex(p,tile),x=tile.column*(s+gap),y=tile.row*(s+gap),color=p.palette.colors[index];
-    const matrix=tile.transform,angle=matrix?Math.round(Math.atan2(matrix[1],matrix[0])*180/Math.PI):0;
-    return `<g transform="translate(${x} ${y})"><rect width="${s}" height="${s}" fill="${color}" stroke="#555" stroke-width="0.15"/><rect x="0" y="${s*.67}" width="${s}" height="${s*.33}" fill="white" fill-opacity="0.85"/><text x="${s/2}" y="${s*.88}" text-anchor="middle" font-family="sans-serif" font-size="${font}">${escape(tile.id)}</text><path d="M ${s*.5} ${s*.54} V ${s*.18} m ${-s*.09} ${s*.1} l ${s*.09} ${-s*.1} l ${s*.09} ${s*.1}" fill="none" stroke="#222" stroke-width="${s*.018}" transform="rotate(${-angle} ${s/2} ${s/2})"/></g>`;
+const number=v=>Number(v.toFixed(5));
+export function assemblySVG(project,tiles,{rear=false}={}) {
+  const p=validateProject(project),{width,height}=dimensions(p),[w,h]=footprintDimensions(p.layout),hex=p.layout.footprint==='hex';
+  const margin=Math.max(15,w*.5),font=Math.min(4,w*.125);
+  const view=rear?'Rear view (−Z), mirrored left–right, top ↑':'Front view (+Z), top ↑';
+  const outline=hex?`<polygon points="0,${number(-h/2)} ${number(w/2)},${number(-h/4)} ${number(w/2)},${number(h/4)} 0,${number(h/2)} ${number(-w/2)},${number(h/4)} ${number(-w/2)},${number(-h/4)}"`: `<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}"`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width+margin*2}mm" height="${height+margin*2}mm" viewBox="${-margin} ${-margin} ${width+margin*2} ${height+margin*2}"><title>${escape(p.title)} — ${rear?'rear':'front'} assembly map</title><rect x="${-margin}" y="${-margin}" width="${width+2*margin}" height="${height+2*margin}" fill="white"/><text x="0" y="${-margin*.45}" font-family="sans-serif" font-size="${Math.min(margin*.3,5)}">${view} · mm · ${escape(p.title)}</text>${tiles.map(tile=>{
+    const index=tile.paletteIndex??colorIndex(p,tile),placement=tilePlacement(p,tile.row,tile.column),x=width/2+(rear?-placement.x:placement.x),y=height/2-placement.y;
+    const angle=(rear?1:-1)*placement.assemblyAngle,mark=tile.mark, label=rear?(mark?.marked?mark.text:'UNMARKED'):tile.id;
+    return `<g data-part="${escape(tile.id)}" transform="translate(${number(x)} ${number(y)})"><title>${escape(tile.id)}${mark?.reason?` — ${escape(mark.reason)}`:''}</title>${outline} fill="${p.palette.colors[index]}" stroke="#555" stroke-width="0.15"/><path d="M 0 ${number(-h*.17)} V ${number(-h*.39)} m ${number(-w*.07)} ${number(h*.07)} l ${number(w*.07)} ${number(-h*.07)} l ${number(w*.07)} ${number(h*.07)}" fill="none" stroke="#222" stroke-width="${w*.018}" transform="rotate(${angle})"/><rect x="${-w*.38}" y="${h*.07}" width="${w*.76}" height="${font*1.15}" fill="#fff" fill-opacity=".9"/><text x="0" y="${h*.07+font*.86}" text-anchor="middle" font-family="monospace" font-size="${font}">${escape(label)}</text>${rear?`<text x="0" y="${h*.07+font*2}" text-anchor="middle" font-family="monospace" font-size="${font*.68}">${escape(tile.id)}</text>`:''}</g>`;
   }).join('')}</svg>`;
 }
+const limit=128*1024*1024;
 function checkAbort(signal){if(signal?.aborted)throw new DOMException('Export cancelled','AbortError');}
-export async function buildPackage(project,{onProgress=()=>{},signal}={}) {
-  const p=validateProject(project),{count}=dimensions(p),triangles=p.shape.family==='peak'?14:20;
-  const perFile=84+50*triangles;
-  if(perFile>8*1024*1024||count*(perFile+4096)>128*1024*1024)throw Error('Export exceeds safe download limits. Reduce the grid size.');
+const yieldOnce=()=>new Promise(resolve=>setTimeout(resolve,0));
+export async function buildPackage(project,{onProgress=()=>{},signal,packed=false}={}) {
+  const p=validateProject(project),{count}=dimensions(p),[w,d]=footprintDimensions(p.layout),{columns}=p.layout;
+  const bodyTriangles=generateTile(p,0,0,true).positions.length/9;
+  const possibleMark=p.print.engrave&&w>=20&&p.print.nozzle<=.6&&p.shape.baseThickness>=1.35;
+  const upperTriangleLimit=bodyTriangles+(possibleMark?570:0);
+  if(count*(84+50*upperTriangleLimit+5600)>limit)throw Error('This design exceeds the export memory budget. Reduce the number of tiles or turn off engraving.');
   checkAbort(signal);onProgress(0);
-  const files={},parts=[];
-  for(let i=0;i<count;i++) {
-    checkAbort(signal);
-    const row=Math.floor(i/p.layout.columns),column=i%p.layout.columns,tile=generateTile(p,row,column,true),paletteIndex=colorIndex(p,tile);
-    const filename=`parts/${tile.id}-colour${paletteIndex+1}.stl`;
-    files[filename]=encodeTile(tile);
-    parts.push({id:tile.id,filename,row,column,height:tile.height,paletteIndex,color:p.palette.colors[paletteIndex],transform:tile.transform,dimensions:[p.layout.tileSize,p.layout.tileSize,tile.height]});
-    if((i+1)%32===0){onProgress((i+1)/count*.9);await new Promise(resolve=>setTimeout(resolve,0));}
+  const files={},parts=[],plates=[];
+  const metadata=(tile)=>{
+    const paletteIndex=colorIndex(p,tile);
+    return {id:tile.id,row:tile.row,column:tile.column,height:tile.height,paletteIndex,color:p.palette.colors[paletteIndex],transform:tile.transform,dimensions:[w,d,tile.height]};
+  };
+  // Non-packed exports stream each part to its ZIP entry. Packed exports group
+  // only metadata at first and hold meshes for just one build plate at a time.
+  for(let i=0;i<count;i++){
+    checkAbort(signal);const row=Math.floor(i/columns),column=i%columns;
+    const tile=packed?generateTile(p,row,column,true):forPrinting(p,row,column),part=metadata(tile);
+    if(!packed){part.filename=`parts/${tile.id}-colour${part.paletteIndex+1}.stl`;part.mark=tile.mark;files[part.filename]=encodeTile(tile);}
+    parts.push(part);
+    if((i+1)%32===0){onProgress((i+1)/count*(packed?.15:.85));await yieldOnce();}
+  }
+  if(packed){
+    const placements=packPlates(p.print,parts),byId=new Map(parts.map(part=>[part.id,part]));
+    let processed=0;
+    for(const plate of placements){
+      const filename=`plates/plate-${String(plate.index).padStart(3,'0')}-colour${plate.paletteIndex+1}.3mf`;
+      const meshes=new Map();let triangles=0;
+      for(const entry of plate.parts){
+        checkAbort(signal);const part=byId.get(entry.id),tile=forPrinting(p,part.row,part.column);
+        triangles+=tile.positions.length/9;
+        if(triangles>280000)throw Error('A plate has too many triangles to encode at once. Increase spacing or turn off engraving.');
+        meshes.set(tile.id,tile);part.mark=tile.mark;part.plate=plate.index;part.filename=filename;part.printOrigin=[entry.x,entry.y,0];
+        if(++processed%32===0){onProgress(.15+processed/count*.7);await yieldOnce();}
+      }
+      checkAbort(signal);files[filename]=encodePlate(plate,meshes,`${p.title} — plate ${plate.index}`);
+      plates.push({filename,number:plate.index,paletteIndex:plate.paletteIndex,color:p.palette.colors[plate.paletteIndex],parts:plate.parts});await yieldOnce();
+    }
   }
   checkAbort(signal);
+  const printer=PRINTERS.find(item=>item.id===p.print.preset)?.name??'Custom';
+  const unmarked=parts.filter(part=>!part.mark.marked).length;
   files['project.json']=strToU8(JSON.stringify(p,null,2));
-  files['manifest.json']=strToU8(JSON.stringify({units:'mm',view:'front (+Z)',projectVersion:1,generatorVersion:1,parts},null,2));
+  files['manifest.json']=strToU8(JSON.stringify({units:'mm',view:'front (+Z)',projectVersion:p.schemaVersion,generatorVersion:p.generatorVersion,printer:{...p.print,name:printer},unmarked,parts,...(packed?{plates}:{})}));
   files['assembly.svg']=strToU8(assemblySVG(p,parts));
-  files['README.txt']=strToU8(`RELIEF STUDIO — ${p.title}\n\nAll numeric STL coordinates are MILLIMETRES. STL itself stores no unit or colour metadata.\nPrint each part flat, with its back on Z=0. Parts are unrotated in their own local XY space; the manifest maps local coordinates to the assembled panel. Match the printed part ID and upward orientation to assembly.svg (viewed from the front, +Z). Colours are in manifest.json, not the STL.\nThese independent tiles are not a fused backing panel. Mounting hardware is not included. Inspect every part in your slicer, check build volume, minimum features and material settings. Sharp tips depend on printer resolution. No physical printing or mounting-strength guarantee.\n`);
-  onProgress(.95);await new Promise(resolve=>setTimeout(resolve,0));checkAbort(signal);
-  // Compression runs in the owned export worker; cancellation can terminate that worker.
+  files['assembly-rear.svg']=strToU8(assemblySVG(p,parts,{rear:true}));
+  files['README.txt']=strToU8(`PURAGAMI — ${p.title}\n\nMillimetres throughout. Keep part IDs through printing and assembly. Recessed six-digit marks, when enabled and feasible, encode row then column (e.g. 001002 = R01-C02). The arrow points to local +Y. Match each mark and arrow to assembly-rear.svg with the back facing you and top up, or use assembly.svg for the front. ${unmarked} part(s) are unmarked; label them as they come off the plate using filenames/manifest and placement coordinates. Marks are not tested on physical hardware.\n\n${packed?`Packed generic 3MF geometry for ${printer} (${p.print.bedX} × ${p.print.bedY} × ${p.print.bedZ} mm). Open each 3MF as geometry in your slicer, select your real printer/profile and corresponding filament colour from the manifest, and verify plate origin, keep-outs, brims, support and clearances before slicing. No vendor settings or G-code are included.`:'STL has no unit or colour fields. Import in mm. Colour assignments and local-to-assembly transforms are in the manifest.'}\n`);
+  onProgress(.95);await yieldOnce();checkAbort(signal);
   const output=zipSync(files,{level:1});
-  if(output.byteLength>128*1024*1024)throw Error('Package exceeds 128 MiB.');
+  if(output.byteLength>limit)throw Error('Package exceeds 128 MiB.');
   checkAbort(signal);onProgress(1);return output;
 }

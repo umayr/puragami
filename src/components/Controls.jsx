@@ -1,8 +1,9 @@
 import React, { useEffect, useId, useState } from 'react';
+import { Dices } from 'lucide-react';
 
-export function Section({number,title,children,defaultOpen=true,onReset}) {
+export function Section({number,title,children,defaultOpen=true,onReset,onRandomize}) {
   const [open,setOpen]=useState(defaultOpen);
-  return <details className="section" open={open} onToggle={event=>setOpen(event.currentTarget.open)}><summary><span className="section-number">{number}</span><span>{title}</span>{onReset&&<button type="button" className="reset-button" aria-label={`Reset ${title.toLowerCase()}`} onClick={event=>{event.preventDefault();event.stopPropagation();onReset();}}>Reset</button>}<span className="section-plus" aria-hidden="true">+</span></summary><div className="section-body">{children}</div></details>;
+  return <details className="section" open={open} onToggle={event=>setOpen(event.currentTarget.open)}><summary><span className="section-number">{number}</span><span>{title}</span>{onRandomize&&<button type="button" className="category-dice" aria-label={`Randomize ${title.toLowerCase()}`} title={`Randomize ${title.toLowerCase()}`} onClick={event=>{event.preventDefault();event.stopPropagation();onRandomize();}}><Dices size={14}/></button>}{onReset&&<button type="button" className="reset-button" aria-label={`Reset ${title.toLowerCase()}`} onClick={event=>{event.preventDefault();event.stopPropagation();onReset();}}>Reset</button>}<span className="section-plus" aria-hidden="true">+</span></summary><div className="section-body">{children}</div></details>;
 }
 export function Slider({label,value,min,max,step=1,unit,onChange,beginEdit,endEdit}) {
   const id=useId(),[draft,setDraft]=useState(String(value)),[editing,setEditing]=useState(false);

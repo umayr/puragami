@@ -1,6 +1,6 @@
 import React, { Component, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
-import { BufferGeometry, BufferAttribute, Color, EdgesGeometry, Vector3 } from 'three';
+import { BufferGeometry, BufferAttribute, CanvasTexture, Color, EdgesGeometry, SRGBColorSpace, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { colorIndex } from './engine/project.js';
 
@@ -12,7 +12,7 @@ function Controls({panel,mode,fitToken}) {
     const controls=controlsRef.current;
     if(!panel||!controls)return;
     const aspect=viewport.width/Math.max(1,viewport.height),center=new Vector3(0,0,panel.depth/2);
-    const direction=new Vector3(...(mode==='front'?[0,0,1]:mode==='side'?[1,0,0]:[.65,-.7,1])).normalize();
+    const direction=new Vector3(...(mode==='front'?[0,0,1]:mode==='back'?[0,0,-1]:mode==='side'?[1,0,0]:[.65,-.7,1])).normalize();
     const right=new Vector3().crossVectors(new Vector3(0,1,0),direction).normalize(),up=new Vector3().crossVectors(direction,right).normalize();
     const tanV=Math.tan(camera.fov*Math.PI/360),tanH=tanV*aspect;
     let distance=5;
@@ -48,7 +48,7 @@ function Chunk({panel,start,end,project,onSelect}) {
   return <group><mesh geometry={geometry} onClick={event=>{
     event.stopPropagation();const globalVertex=panel.tiles[start].start+event.faceIndex*3;
     const tile=panel.tiles.slice(start,end).find(t=>globalVertex>=t.start&&globalVertex<t.start+t.count);if(tile)onSelect(tile);
-  }}><meshStandardMaterial vertexColors roughness={.78} metalness={0}/></mesh>{edges&&<lineSegments geometry={edges}><lineBasicMaterial color="#544237" transparent opacity={.25}/></lineSegments>}</group>;
+  }}><meshStandardMaterial vertexColors wireframe={project.view.wireframe} roughness={.78} metalness={0}/></mesh>{edges&&<lineSegments geometry={edges}><lineBasicMaterial color="#544237" transparent opacity={.25}/></lineSegments>}</group>;
 }
 function Selection({panel,selectedId}) {
   const tile=panel?.tiles.find(t=>t.id===selectedId);
@@ -59,17 +59,36 @@ function Selection({panel,selectedId}) {
   useEffect(()=>()=>geometry?.dispose(),[geometry]);
   return geometry?<lineSegments geometry={geometry} renderOrder={10}><lineBasicMaterial color="#422d22" depthTest={false}/></lineSegments>:null;
 }
+function RearLabels({panel}) {
+  const texture=useMemo(()=>{
+    const canvas=document.createElement('canvas'),scale=Math.min(3,3072/Math.max(panel.width,panel.height));
+    canvas.width=Math.ceil(panel.width*scale);canvas.height=Math.ceil(panel.height*scale);
+    const ctx=canvas.getContext('2d'),size=Math.min(32,panel.width/Math.max(...panel.tiles.map(t=>t.column+1))*.24*scale);
+    if(size>=3){
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`600 ${size}px monospace`;ctx.lineJoin='round';
+      for(const tile of panel.tiles){
+        const x=(panel.width/2-tile.center[0])*scale,y=(panel.height/2-tile.center[1])*scale;
+        const text=`${String(tile.row+1).padStart(3,'0')}${String(tile.column+1).padStart(3,'0')}`;
+        ctx.lineWidth=size*.22;ctx.strokeStyle='#fff8';ctx.fillStyle='#271913';ctx.strokeText(text,x,y+size*.7);ctx.fillText(text,x,y+size*.7);
+        ctx.save();ctx.translate(x,y-size*.5);ctx.rotate(tile.assemblyAngle*Math.PI/180);ctx.fillText('↑',0,0);ctx.restore();
+      }
+    }
+    const map=new CanvasTexture(canvas);map.colorSpace=SRGBColorSpace;return map;
+  },[panel]);
+  useEffect(()=>()=>texture.dispose(),[texture]);
+  return <mesh position={[0,0,-.1]} rotation={[0,Math.PI,0]}><planeGeometry args={[panel.width,panel.height]}/><meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false}/></mesh>;
+}
 const Scene=forwardRef(function Scene({project,panel,onSelect,selectedId,cameraMode,fitToken,onReady},ref){
   const {gl,scene,camera,invalidate}=useThree();
   useImperativeHandle(ref,()=>({capture(){
     gl.render(scene,camera);
-    gl.domElement.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='relief-study.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/png');
+    gl.domElement.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='puragami-study.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/png');
   }}),[gl,scene,camera]);
   useEffect(()=>{invalidate();},[project.view.lightAngle,invalidate]);
   useEffect(()=>{if(!panel)return;const frame=requestAnimationFrame(()=>{gl.render(scene,camera);onReady?.();});return()=>cancelAnimationFrame(frame);},[gl,scene,camera,panel,onReady]);
   const a=project.view.lightAngle*Math.PI/180,d=panel?Math.max(panel.width,panel.height)*2:1000;
   const chunks=[];if(panel)for(let i=0;i<panel.tiles.length;i+=256)chunks.push(<Chunk key={`${i}-${panel.count}`} panel={panel} start={i} end={Math.min(panel.tiles.length,i+256)} project={project} onSelect={onSelect}/>);
-  return <><color attach="background" args={[project.view.background]}/><ambientLight intensity={1.1}/><directionalLight position={[Math.cos(a)*d,Math.sin(a)*d,d*1.4]} intensity={2.5}/><directionalLight position={[-d,-d,d*.8]} intensity={.35}/>{chunks}<Selection panel={panel} selectedId={selectedId}/><Controls panel={panel} mode={cameraMode} fitToken={fitToken}/></>;
+  return <><color attach="background" args={[project.view.background]}/><ambientLight intensity={1.1}/><directionalLight position={[Math.cos(a)*d,Math.sin(a)*d,d*1.4]} intensity={2.5}/><directionalLight position={[-d,-d,d*.8]} intensity={.35}/><directionalLight position={[0,0,-d]} intensity={.85}/>{chunks}{panel&&cameraMode==='back'&&<RearLabels panel={panel}/>}<Selection panel={panel} selectedId={selectedId}/><Controls panel={panel} mode={cameraMode} fitToken={fitToken}/></>;
 });
 class SceneBoundary extends Component {
   state={error:false};static getDerivedStateFromError(){return {error:true};}

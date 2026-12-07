@@ -1,0 +1,28 @@
+import { BASES, PALETTES, SHAPES, validateProject } from './project.js';
+
+export function randomizeProject(project,group='all',seed=crypto.getRandomValues(new Uint32Array(1))[0]) {
+  const next=structuredClone(project);
+  let state=seed>>>0;
+  const random=()=>{
+    state=(state+0x6d2b79f5)|0;
+    let n=Math.imul(state^(state>>>15),state|1);
+    n^=n+Math.imul(n^(n>>>7),n|61);
+    return ((n^(n>>>14))>>>0)/4294967296;
+  };
+  const float=(lo,hi)=>Math.round((lo+random()*(hi-lo))*100)/100;
+  const int=(lo,hi)=>lo+Math.floor(random()*(hi-lo+1));
+  const pick=items=>items[int(0,items.length-1)];
+  if(group==='layout'||group==='all')Object.assign(next.layout,{footprint:pick(['square','hex']),rows:int(8,24),columns:int(8,24),tileSize:int(22,42),gap:float(.5,3)});
+  if(group==='shape'||group==='all'){
+    const family=pick(SHAPES.map(([id])=>id)),base=pick(BASES.map(([id])=>id));
+    Object.assign(next.shape,{family,base,baseInset:float(.03,.13),baseThickness:float(2,3.5),minHeight:int(6,12),maxHeight:int(20,65),taper:family==='coral'?float(.63,.9):float(.18,.72),offsetX:float(-.18,.18),offsetY:float(-.18,.18),rotation:int(0,359),alternate:random()<.33,ridge:float(.45,.86),cupDepth:float(.27,.55),lobes:int(3,10)});
+  }
+  if(group==='field'||group==='all')Object.assign(next.field,{type:pick(['wave','rings','bulge','noise']),frequency:float(.8,4),angle:int(0,359),phase:int(0,359),centerX:float(.18,.82),centerY:float(.18,.82),radius:float(.42,.98),falloff:float(.75,3.5),invert:random()<.25,seed:int(0,4294967295),octaves:int(1,5)});
+  if(group==='palette'){
+    const other=PALETTES.filter(item=>item.colors.join()!==next.palette.colors.join());
+    next.palette.colors=[...pick(other).colors];
+  }
+  if(group==='view')next.view.lightAngle=int(0,359);
+  if(group==='all')next.title=`Study ${String(seed>>>0).slice(-5).padStart(5,'0')}`;
+  return validateProject(next);
+}
