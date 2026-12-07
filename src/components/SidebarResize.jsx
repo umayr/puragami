@@ -1,0 +1,1 @@
+// Scoped sidebar resize implementation.
