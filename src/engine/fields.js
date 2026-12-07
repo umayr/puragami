@@ -1,3 +1,5 @@
+export const FIELD_TYPES=[['wave','Directional wave'],['rings','Radial rings'],['bulge','Bulge'],['noise','Organic noise'],['fold','Angular folds'],['crater','Crater'],['spiral','Spiral'],['ripple','Intersecting ripples'],['mosaic','Repeating mosaic']];
+const TAU=Math.PI*2;
 const clamp = x => Math.max(0, Math.min(1, x));
 const mix = (a,b,t) => a+(b-a)*t;
 function hash(x,y,seed) {
@@ -20,6 +22,25 @@ export function fieldValue(project,u,v) {
     value=.5+.5*Math.cos(Math.hypot(u-f.centerX,v-f.centerY)/f.radius*Math.PI*2*f.frequency+phase);
   } else if(f.type==='bulge') {
     value=Math.max(0,1-Math.hypot(u-f.centerX,v-f.centerY)/f.radius)**f.falloff;
+  } else if(f.type==='fold') {
+    const a=f.angle*Math.PI/180,x=(u-.5)*Math.cos(a)+(v-.5)*Math.sin(a),y=-(u-.5)*Math.sin(a)+(v-.5)*Math.cos(a);
+    const k=(x+(f.warp??.5)*y*y)*f.frequency+phase/TAU;
+    value=(2*Math.abs(k-Math.floor(k)-.5))**f.falloff;
+  } else if(f.type==='crater') {
+    const r=Math.hypot(u-f.centerX,v-f.centerY)/f.radius;
+    value=Math.exp(-((r-.72)**2)*f.falloff*14);
+  } else if(f.type==='spiral') {
+    const x=u-f.centerX,y=v-f.centerY;
+    const a=Math.atan2(y,x),r=Math.hypot(x,y)/f.radius;
+    const k=(a*(f.repeat??3)+phase)/TAU-r*f.frequency;
+    value=k-Math.floor(k);
+  } else if(f.type==='ripple') {
+    const x=u-f.centerX,y=v-f.centerY;
+    value=.5+.25*Math.cos(Math.hypot(x,y)*f.frequency*TAU+phase)+.25*Math.cos(Math.hypot(x-.27,y+.18)*(1+(f.warp??.5))*f.frequency*TAU-phase);
+  } else if(f.type==='mosaic') {
+    const repeats=f.repeat??3, blocks=Math.max(1,Math.round(f.frequency));
+    const x=Math.floor(u*blocks*repeats)%repeats,y=Math.floor(v*blocks*repeats)%repeats;
+    value=((x+y*2+f.seed%repeats)%repeats)/(repeats-1);
   } else {
     let total=0, weight=0, amp=1, freq=f.frequency;
     for(let i=0;i<f.octaves;i++) { total+=amp*noise(u*freq+17,v*freq+31,(f.seed+i*1013)>>>0);weight+=amp;amp*=.5;freq*=2; }
