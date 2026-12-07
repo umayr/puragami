@@ -10,5 +10,8 @@
 - Worktree clean at 8998165. Re-fetched Paragami's public all-product pages 1–5; representative groups include familiar geometry, hexspires, motifs, bas-relief imagery/geography and a few genuinely unsupported topology/product workflows.
 - Verified t46s live idle Pi at the same project, terminal creation 1796613325952, Pi PID 79013. Sent one read-only scoped assignment (first status filter was unsupported, verified before sending). 
 
-## Next
-Implement sharing, curate renders, close a small number of practical catalog gaps, and verify final build.
+## Implementation
+- The scoped economy implementer authored the codec and initial unit tests; lead integrated editor state, native copy dialog, gallery, and geometry. A separate economy reviewer found no blocking defects in the URL entry and surface code (static review only).
+- `t46s` delivered a read-only audit of pages 1–5 (page 6 empty) and representative product images. [The comparison](../CATALOG_COVERAGE.md) distinguishes original procedural analogues from unsupported workflows. The two added controls are Continuous surface and Tile pose; V4 reads V1–V3, keeps fixed pose as the default, and preserves tile identity and colour assignment.
+- Eight WebP captures at 1120 × 840 and their exact project links are generated together. The showcase is separate static HTML/CSS, including when hosted below a path prefix. The editor uses plainer navigation, a compact toolbar and focus-safe mobile controls.
+- Chromium clipboard write/read and directory-prefix hosting worked in local production checks. Initial browser runs found WebKit focus issues; share-close focus restoration and explicit traversal in the mobile drawer address them. See [validation](../VALIDATION.md) for results.

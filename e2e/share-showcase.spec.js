@@ -98,7 +98,9 @@ test('compact editor keeps actions accessible, with drawer focus returning on Es
   await trigger.click();
   await expect(page.getByRole('button',{name:'Close controls'})).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(page.locator('#design-sidebar :focus')).toHaveCount(1);
+  await expect(page.locator('#design-sidebar summary').filter({hasText:'Project settings'})).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button',{name:'Close controls'})).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320);

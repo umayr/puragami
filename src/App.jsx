@@ -40,7 +40,9 @@ export default function App({initialProject=null,linkError=null}) {
   const [maximized, setMaximized] = useState(false);
   const [dialog, setDialog] = useState(false);
   const [sharing,setSharing]=useState(null),[showLinkError,setShowLinkError]=useState(!!linkError);
+  const shareRef=useRef(null);
   const openShare=()=>{try{setSharing({url:designURL(project,window.location.href)});}catch(error){setSharing({error:error.message});}};
+  const closeShare=()=>{setSharing(null);requestAnimationFrame(()=>shareRef.current?.focus());};
   const [mobile, setMobile] = useState(false);
   const [importError, setImportError] = useState('');
   const viewportRef=useRef(null),fileRef=useRef(null),closeRef=useRef(null),exportRef=useRef(null);
@@ -69,9 +71,14 @@ export default function App({initialProject=null,linkError=null}) {
     const key=event=>{
       if(event.key==='Escape'){event.preventDefault();closeControls();}
       if(event.key!=='Tab')return;
-      const items=[...drawer.querySelectorAll('button:not(:disabled),input:not(:disabled),select,summary')].filter(el=>el.getClientRects().length);
-      const first=items[0],last=items.at(-1),active=document.activeElement;
-      if(!drawer.contains(active)||(event.shiftKey?active===first:active===last)){event.preventDefault();(event.shiftKey?last:first)?.focus();}
+      const items=[...drawer.querySelectorAll('button:not(:disabled),input:not(:disabled),select,summary')].filter(el=>el.getClientRects().length&&!el.closest('.section:not([open]) .section-body'));
+      if(!items.length)return;
+      // WebKit can skip buttons in its native tab order on macOS; cycle the
+      // visible controls explicitly so focus cannot leave the drawer.
+      event.preventDefault();
+      const current=items.indexOf(document.activeElement),delta=event.shiftKey?-1:1;
+      const next=current<0?(event.shiftKey?items.length-1:0):(current+delta+items.length)%items.length;
+      items[next].focus();
     };
     wide.addEventListener('change',closeIfWide);window.addEventListener('keydown',key);
     return()=>{wide.removeEventListener('change',closeIfWide);window.removeEventListener('keydown',key);};
@@ -120,13 +127,13 @@ export default function App({initialProject=null,linkError=null}) {
         <input ref={fileRef} className="sr-only" type="file" accept=".json,application/json" onChange={importFile} aria-label="Open project file" tabIndex={-1}/>
         <button type="button" className="text-button" aria-label="Open" title="Open project" onClick={()=>fileRef.current?.click()}><FolderOpen size={16}/><span>Open</span></button>
         <button type="button" className="text-button" aria-label="Save" title="Save project file" onClick={()=>downloadProject(project)}><ArrowDownToLine size={16}/><span>Save</span></button>
-        <button type="button" className="text-button share-trigger" aria-label="Share design" title="Share design" disabled={saveState==='Loading'} onClick={openShare}><Link2 size={17}/><span>Share</span></button>
+        <button type="button" className="text-button share-trigger" ref={shareRef} aria-label="Share design" title="Share design" disabled={saveState==='Loading'} onClick={openShare}><Link2 size={17}/><span>Share</span></button>
         <button type="button" className="primary-button export-trigger" ref={exportRef} aria-label="Export parts" title="Export parts" onClick={()=>setDialog(true)}><Download size={16}/><span>Export parts</span></button>
         <button type="button" className="icon-button mobile-menu" ref={menuRef} aria-label="Open controls" aria-expanded={mobile} aria-controls="design-sidebar" onClick={()=>setMobile(true)}><Menu size={20}/></button>
       </div>
     </header>
     <div className="alerts">{showLinkError&&<div role="alert">Could not open this design link. {linkError}<button type="button" aria-label="Dismiss link error" onClick={()=>setShowLinkError(false)}><X size={15}/></button></div>}{recovery && <div role="alert" className="recovery-alert"><p>{recovery.message}</p>{recovery.hasOriginal && <button type="button" onClick={()=>{try{downloadBytes(JSON.stringify(recovery.raw,null,2),'relief-original-autosave.json','application/json');}catch{setImportError('The original record cannot be encoded as JSON. It remains preserved in local storage.');}}}>Download original autosave</button>}<button type="button" onClick={()=>{if(window.confirm('Replace the existing autosave with this current project? Download the original first if you need to keep it.'))resumeAutosave();}}>Replace saved autosave</button></div>}{validationError && <div role="alert">{validationError}<button type="button" aria-label="Dismiss validation error" onClick={clearValidation}><X size={15}/></button></div>}{importError && <div role="alert">{importError}<button type="button" aria-label="Dismiss import error" onClick={() => setImportError('')}><X size={15}/></button></div>}{error && <div role="alert">{error}<button type="button" onClick={retry}>Retry</button><button type="button" aria-label="Dismiss error" onClick={clearError}><X size={15}/></button></div>}</div>
-    <main className="workspace"><aside id="design-sidebar" ref={drawerRef} className={`sidebar ${mobile ? 'is-open' : ''}`} aria-label="Design controls"><div className="sidebar-title"><div><h1>Design</h1><button type="button" className="random-design" onClick={()=>randomize('all')}><Dices size={16}/> Randomize design</button></div><button type="button" className="icon-button mobile-close" aria-label="Close controls" onClick={closeControls}><X size={19}/></button></div>
+    <main className="workspace"><aside id="design-sidebar" ref={drawerRef} className={`sidebar ${mobile ? 'is-open' : ''}`} aria-label="Design controls"><div className="sidebar-title"><button type="button" className="icon-button mobile-close" aria-label="Close controls" onClick={closeControls}><X size={19}/></button><div><h1>Design</h1><button type="button" className="random-design" onClick={()=>randomize('all')}><Dices size={16}/> Randomize design</button></div></div>
       <div className="preset-block">
         <div className="block-heading"><span>Presets</span><span>{PRESETS.length} designs</span></div>
         <Select label="Study collection" value={collection} options={CATEGORIES} onChange={setCollection}/>
@@ -242,7 +249,7 @@ export default function App({initialProject=null,linkError=null}) {
         {initialProject&&<span className="shared-note">Shared copy · Save to keep edits</span>}
       </div>
     </div></main>
-    {sharing&&<ShareDialog {...sharing} onClose={()=>setSharing(null)}/>}
+    {sharing&&<ShareDialog {...sharing} onClose={closeShare}/>}
     {dialog && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeDialog();}}><div className="modal" role="dialog" aria-modal="true" aria-label="Export parts">
       <button type="button" ref={closeRef} className="icon-button modal-close" aria-label="Close export dialog" onClick={closeDialog}><X size={19}/></button>
       <h2>Export parts</h2>

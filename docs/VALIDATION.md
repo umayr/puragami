@@ -1,5 +1,13 @@
 # Implementation validation
 
+## URL sharing and static showcase
+
+- `npm test`: **51 passed**. Checks include bounded base64url decoding, Unicode and stencil round-trips, V3-to-V4 migration with fixed pose, world-space height samples, manifold topology across footprint/base combinations, and the dense surface preview budget.
+- `npm run build` passed with the existing Three.js chunk-size advisory. The gallery generator captured eight nonblank 1120 × 840 WebP images from the production editor. The browser suite compares every static card’s link with its capture project, including with JavaScript disabled on the gallery. Additional manual Chromium checks verified the actual clipboard URL and loading the entire gallery → editor → share path under `/tools/puragami/`.
+- `PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173 npm run test:e2e`: **78 passed** (exit 0) on the frozen production build across Chromium, Firefox and WebKit. Early WebKit runs exposed focus restoration and drawer traversal problems; both were fixed and the full suite was rerun. Independent read-only review found no blocking issues in the link entry and surface topology code; the lead ran the checks.
+- Bambu Studio 02.09.02.62 CLI `--info`, with scratch settings, reported `manifold = yes` for eight representative STLs (one per showcase design) and all six parts on a portable Continuous surface plate. No slicing, printer connection, physical print or mounting test.
+- See [catalog coverage and limits](CATALOG_COVERAGE.md) for designs that still need different geometry or fabrication workflows.
+
 ## Optional native slicer projects
 
 - **40 unit tests and 66 production browser checks passed** across Chromium, Firefox and WebKit. The new workflow covers the portable default, grouping and plate preview, native template rejection/acceptance, explicit filament mapping, and direct Bambu and Prusa `.3mf` downloads. The production build passed with the existing Three.js size advisory.
