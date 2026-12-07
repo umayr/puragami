@@ -1,8 +1,10 @@
 import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, Box, Camera, Check, Dices, Download, Focus, Grid3X3, Maximize2, Minimize2, FolderOpen, Menu, Redo2, Scan, Undo2, X } from 'lucide-react';
+import { ArrowDownToLine, Box, Camera, Check, Dices, Download, Focus, Grid3X3, Maximize2, Minimize2, FolderOpen, Link2, Images, Menu, Redo2, Scan, Undo2, X } from 'lucide-react';
 import { PRESETS, PALETTES, PRINTERS, SHAPE_GROUPS, BASES, FIELD_TYPES, FOOTPRINTS, SILHOUETTES, colorIndex, dimensions, createDefaultProject, reassignColours, usePrinterPreset } from './engine/project';
 import StudyArt from './components/StudyArt.jsx';
 import SidebarResize from './components/SidebarResize.jsx';
+import ShareDialog from './components/ShareDialog.jsx';
+import { designURL } from './share.js';
 import { FORM_CONTROLS } from './engine/forms.js';
 import { readStencil } from './stencil.js';
 import { randomizeProject } from './engine/randomize.js';
@@ -22,10 +24,10 @@ const PROFILE_CONTROLS={
   taper:['Taper',.05,.95,.01],detail:['Profile detail',1,3,1],
   lobes:['Profile repeats',3,12,1],cupDepth:['Cup depth',.1,.85,.01],ridge:['Ridge sharpness',.05,.9,.01],
 };
-const shapeControls=family=>FORM_CONTROLS[family]??(family==='peak'?[]:family==='coral'?['taper','cupDepth','lobes']:family==='ridge'?['taper','ridge']:['taper']);
+const shapeControls=family=>FORM_CONTROLS[family]??(['peak','surface'].includes(family)?[]:family==='coral'?['taper','cupDepth','lobes']:family==='ridge'?['taper','ridge']:['taper']);
 
-export default function App() {
-  const { project, update, replace, undo, redo, canUndo, canRedo, beginEdit, endEdit, saveState, recovery, resumeAutosave, validationError, clearValidation } = useProject();
+export default function App({initialProject=null,linkError=null}) {
+  const { project, update, replace, undo, redo, canUndo, canRedo, beginEdit, endEdit, saveState, recovery, resumeAutosave, validationError, clearValidation } = useProject(initialProject);
   const { panel, busy, error, retry, job, canExport, exportPart, exportPackage, exportPlates, cancelExport, clearError } = useStudioWorker(project);
   const [selectedId, setSelectedId] = useState(null);
   const [collection,setCollection]=useState('Featured');
@@ -37,6 +39,8 @@ export default function App() {
   const [fitToken, setFitToken] = useState(0);
   const [maximized, setMaximized] = useState(false);
   const [dialog, setDialog] = useState(false);
+  const [sharing,setSharing]=useState(null),[showLinkError,setShowLinkError]=useState(!!linkError);
+  const openShare=()=>{try{setSharing({url:designURL(project,window.location.href)});}catch(error){setSharing({error:error.message});}};
   const [mobile, setMobile] = useState(false);
   const [importError, setImportError] = useState('');
   const viewportRef=useRef(null),fileRef=useRef(null),closeRef=useRef(null),exportRef=useRef(null);
@@ -46,7 +50,7 @@ export default function App() {
     inspectRef.current?.focus({preventScroll:true});
   },[]);
   useEffect(()=>{
-    if(dialog||mobile||(!selectedId&&!maximized))return;
+    if(dialog||sharing||mobile||(!selectedId&&!maximized))return;
     const exit=event=>{
       if(event.key!=='Escape'||event.defaultPrevented)return;
       if(selectedId)dismissSelection();
@@ -54,7 +58,24 @@ export default function App() {
     };
     window.addEventListener('keydown',exit);
     return()=>window.removeEventListener('keydown',exit);
-  },[dialog,mobile,selectedId,maximized,dismissSelection]);
+  },[dialog,sharing,mobile,selectedId,maximized,dismissSelection]);
+  const menuRef=useRef(null),drawerRef=useRef(null);
+  const closeControls=()=>{setMobile(false);requestAnimationFrame(()=>menuRef.current?.focus());};
+  useEffect(()=>{
+    if(!mobile)return;
+    const drawer=drawerRef.current,wide=window.matchMedia('(min-width: 801px)');
+    drawer.querySelector('.mobile-close')?.focus();
+    const closeIfWide=()=>{if(wide.matches)setMobile(false);};
+    const key=event=>{
+      if(event.key==='Escape'){event.preventDefault();closeControls();}
+      if(event.key!=='Tab')return;
+      const items=[...drawer.querySelectorAll('button:not(:disabled),input:not(:disabled),select,summary')].filter(el=>el.getClientRects().length);
+      const first=items[0],last=items.at(-1),active=document.activeElement;
+      if(!drawer.contains(active)||(event.shiftKey?active===first:active===last)){event.preventDefault();(event.shiftKey?last:first)?.focus();}
+    };
+    wide.addEventListener('change',closeIfWide);window.addEventListener('keydown',key);
+    return()=>{wide.removeEventListener('change',closeIfWide);window.removeEventListener('keydown',key);};
+  },[mobile]);
   useEffect(() => { if (!dialog) return; closeRef.current?.focus(); const onKey = e => { if (e.key === 'Escape') { setDialog(false); exportRef.current?.focus(); } if(e.key === 'Tab'){const items=[...document.querySelectorAll('.modal button:not(:disabled), .modal input:not(:disabled), .modal select:not(:disabled)' )];const first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}} }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [dialog]);
   if (!project) return <div className="loading">Loading your studio…</div>;
   const selected = panel?.tiles?.find(tile => tile.id === selectedId) || null;
@@ -84,13 +105,30 @@ export default function App() {
   const field=project.field.type,family=project.shape.family,studies=PRESETS.filter(item=>item.category===collection);
   const loadStudy=preset=>{stencilRequest.current++;replace({...structuredClone(preset.project),palette:project.palette,print:project.print,view:project.view});setSelectedId(null);};
   return <div className="app-shell">
-    <header className="topbar"><div className="brand"><div className="brand-mark"><Box size={20} strokeWidth={1.5}/></div><div><div className="brand-name">puragami<i>.</i></div><div className="brand-kicker">PLASTIC / ORIGAMI</div></div></div>
-      <div className="top-actions"><span className="save-status"><span className="status-dot"/>{saveState}</span><div className="divider"/><button type="button" className="icon-button" aria-label="Undo" title="Undo" onClick={undo} disabled={!canUndo}><Undo2 size={17}/></button><button type="button" className="icon-button" aria-label="Redo" title="Redo" onClick={redo} disabled={!canRedo}><Redo2 size={17}/></button><div className="divider"/><input ref={fileRef} className="sr-only" type="file" accept=".json,application/json" onChange={importFile} aria-label="Open project file"/><button type="button" className="text-button" aria-label="Open" onClick={() => fileRef.current?.click()}><FolderOpen size={16}/> <span>Open</span></button><button type="button" className="text-button" aria-label="Save" onClick={() => downloadProject(project)}><ArrowDownToLine size={16}/> <span>Save</span></button><button type="button" className="primary-button" ref={exportRef} onClick={() => setDialog(true)}><Download size={16}/> Export parts</button><button type="button" className="icon-button mobile-menu" aria-label="Open controls" onClick={() => setMobile(true)}><Menu size={20}/></button></div>
+    <header className="topbar" inert={mobile?true:undefined}>
+      <div className="brand"><span className="brand-mark"><Box size={19} strokeWidth={1.7}/></span><span className="brand-name">Puragami</span></div>
+      <nav className="workspace-nav" aria-label="Workspace">
+        <span className="editor-nav" aria-current="page">Editor</span>
+        <a href="./showcase.html" aria-label="Showcase"><Images size={16}/><span>Showcase</span></a>
+      </nav>
+      <div className="top-actions">
+        <span className="save-status" title={initialProject?'Edits to a shared copy aren’t autosaved. Use Save to keep them.':undefined}><span className="status-dot"/>{saveState}</span>
+        <div className="divider"/>
+        <button type="button" className="icon-button history-button" aria-label="Undo" title="Undo" onClick={undo} disabled={!canUndo}><Undo2 size={17}/></button>
+        <button type="button" className="icon-button history-button" aria-label="Redo" title="Redo" onClick={redo} disabled={!canRedo}><Redo2 size={17}/></button>
+        <div className="divider"/>
+        <input ref={fileRef} className="sr-only" type="file" accept=".json,application/json" onChange={importFile} aria-label="Open project file" tabIndex={-1}/>
+        <button type="button" className="text-button" aria-label="Open" title="Open project" onClick={()=>fileRef.current?.click()}><FolderOpen size={16}/><span>Open</span></button>
+        <button type="button" className="text-button" aria-label="Save" title="Save project file" onClick={()=>downloadProject(project)}><ArrowDownToLine size={16}/><span>Save</span></button>
+        <button type="button" className="text-button share-trigger" aria-label="Share design" title="Share design" disabled={saveState==='Loading'} onClick={openShare}><Link2 size={17}/><span>Share</span></button>
+        <button type="button" className="primary-button export-trigger" ref={exportRef} aria-label="Export parts" title="Export parts" onClick={()=>setDialog(true)}><Download size={16}/><span>Export parts</span></button>
+        <button type="button" className="icon-button mobile-menu" ref={menuRef} aria-label="Open controls" aria-expanded={mobile} aria-controls="design-sidebar" onClick={()=>setMobile(true)}><Menu size={20}/></button>
+      </div>
     </header>
-    <div className="alerts">{recovery && <div role="alert" className="recovery-alert"><p>{recovery.message}</p>{recovery.hasOriginal && <button type="button" onClick={()=>{try{downloadBytes(JSON.stringify(recovery.raw,null,2),'relief-original-autosave.json','application/json');}catch{setImportError('The original record cannot be encoded as JSON. It remains preserved in local storage.');}}}>Download original autosave</button>}<button type="button" onClick={()=>{if(window.confirm('Replace the existing autosave with this current project? Download the original first if you need to keep it.'))resumeAutosave();}}>Replace saved autosave</button></div>}{validationError && <div role="alert">{validationError}<button type="button" aria-label="Dismiss validation error" onClick={clearValidation}><X size={15}/></button></div>}{importError && <div role="alert">{importError}<button type="button" aria-label="Dismiss import error" onClick={() => setImportError('')}><X size={15}/></button></div>}{error && <div role="alert">{error}<button type="button" onClick={retry}>Retry</button><button type="button" aria-label="Dismiss error" onClick={clearError}><X size={15}/></button></div>}</div>
-    <main className="workspace"><aside id="design-sidebar" className={`sidebar ${mobile ? 'is-open' : ''}`} aria-label="Design controls"><div className="sidebar-title"><div><span className="eyebrow">MAKE IT YOURS</span><h1>Design your relief</h1><p>Shape, pattern and colour, all in your hands.</p><button type="button" className="random-design" onClick={()=>randomize('all')}><Dices size={16}/> Randomize design</button></div><button type="button" className="icon-button mobile-close" aria-label="Close controls" onClick={() => setMobile(false)}><X size={19}/></button></div>
+    <div className="alerts">{showLinkError&&<div role="alert">Could not open this design link. {linkError}<button type="button" aria-label="Dismiss link error" onClick={()=>setShowLinkError(false)}><X size={15}/></button></div>}{recovery && <div role="alert" className="recovery-alert"><p>{recovery.message}</p>{recovery.hasOriginal && <button type="button" onClick={()=>{try{downloadBytes(JSON.stringify(recovery.raw,null,2),'relief-original-autosave.json','application/json');}catch{setImportError('The original record cannot be encoded as JSON. It remains preserved in local storage.');}}}>Download original autosave</button>}<button type="button" onClick={()=>{if(window.confirm('Replace the existing autosave with this current project? Download the original first if you need to keep it.'))resumeAutosave();}}>Replace saved autosave</button></div>}{validationError && <div role="alert">{validationError}<button type="button" aria-label="Dismiss validation error" onClick={clearValidation}><X size={15}/></button></div>}{importError && <div role="alert">{importError}<button type="button" aria-label="Dismiss import error" onClick={() => setImportError('')}><X size={15}/></button></div>}{error && <div role="alert">{error}<button type="button" onClick={retry}>Retry</button><button type="button" aria-label="Dismiss error" onClick={clearError}><X size={15}/></button></div>}</div>
+    <main className="workspace"><aside id="design-sidebar" ref={drawerRef} className={`sidebar ${mobile ? 'is-open' : ''}`} aria-label="Design controls"><div className="sidebar-title"><div><h1>Design</h1><button type="button" className="random-design" onClick={()=>randomize('all')}><Dices size={16}/> Randomize design</button></div><button type="button" className="icon-button mobile-close" aria-label="Close controls" onClick={closeControls}><X size={19}/></button></div>
       <div className="preset-block">
-        <div className="block-heading"><span>STUDY LIBRARY</span><span>{PRESETS.length} ORIGINAL STUDIES</span></div>
+        <div className="block-heading"><span>Presets</span><span>{PRESETS.length} designs</span></div>
         <Select label="Study collection" value={collection} options={CATEGORIES} onChange={setCollection}/>
         <div className="presets">{studies.map(preset=><button type="button" className="preset" key={preset.id} title={preset.description} onClick={()=>loadStudy(preset)}><StudyArt project={preset.project}/><span>{preset.name}</span></button>)}</div>
       </div>
@@ -100,7 +138,7 @@ export default function App() {
         {project.layout.silhouette==='stencil'&&<div className="stencil-controls">
           <label className="stencil-label">Load stencil image<input type="file" accept="image/png,image/jpeg,image/webp" onChange={importStencil}/></label>
           {toggle('layout','stencilInvert','Invert stencil')}
-          <p className="control-note">Light pixels keep tiles; dark or transparent pixels hide them. Adjust rows and columns for the aspect ratio. Images stay on this device.</p>
+          <p className="control-note">Light pixels keep tiles; dark or transparent pixels hide them. Adjust rows and columns for the aspect ratio. The image stays local; a share link contains only its tile mask.</p>
         </div>}
         {project.layout.footprint==='pentagon'&&<p className="control-note">Regular pentagons leave space between tiles; they do not tessellate.</p>}
         {slider('layout','rows','Rows',1,100,1)}{slider('layout','columns','Columns',1,100,1)}
@@ -119,9 +157,16 @@ export default function App() {
           return slider('shape',key,family==='coral'&&key==='taper'?'Mouth width':family==='coral'&&key==='lobes'?'Coral lobes':label,...args);
         })}
         {['peak','ridge','taper','coral','cone','mushroom'].includes(family)&&<>{slider('shape','offsetX','Offset X',-.45,.45,.01)}{slider('shape','offsetY','Offset Y',-.45,.45,.01)}</>}
-        {slider('shape','rotation','Rotation',0,360,1,'°')}
-        {toggle('shape','alternate','Alternate rotation')}
-        <p className="control-note">The relief stays inside its footprint. Directional profiles respond to rotation; round profiles may look the same.</p>
+        {family==='surface'?<>
+          {slider('shape','detail','Surface detail',1,3,1)}
+          <p className="control-note">Samples one pattern across the panel. Each tile is still a separate solid, with the gap set in Layout.</p>
+        </>:<>
+          {slider('shape','rotation','Rotation',0,360,1,'°')}
+          {toggle('shape','alternate','Alternate rotation')}
+          {select('shape','pose','Tile pose',[['fixed','Fixed'],['flow','Follow pattern slope'],['scatter','Seeded scatter']])}
+          {project.shape.pose!=='fixed'&&slider('shape','variation','Pose variation',0,1,.05)}
+          <p className="control-note">Pose changes the relief without moving its base or changing its assembly ID.</p>
+        </>}
       </Section>
       <Section number="03" title="Pattern" onRandomize={()=>randomize('field')} onReset={()=>replace({...project,field:createDefaultProject().field})}>
         {select('field','type','Pattern',FIELD_TYPES)}
@@ -133,11 +178,11 @@ export default function App() {
         {['bulge','fold','crater'].includes(field)&&slider('field','falloff','Falloff',.2,8,.1)}
         {['fold','ripple'].includes(field)&&slider('field','warp',field==='ripple'?'Ripple interference':'Fold bend',0,2,.05)}
         {['spiral','mosaic'].includes(field)&&slider('field','repeat',field==='spiral'?'Spiral arms':'Motif levels',2,8,1)}
-        {['noise','mosaic'].includes(field)&&slider('field','seed','Seed',0,4294967295,1)}
+        {(['noise','mosaic'].includes(field)||(family!=='surface'&&project.shape.pose==='scatter'))&&slider('field','seed','Seed',0,4294967295,1)}
         {field==='noise'&&slider('field','octaves','Octaves',1,6,1)}
         {toggle('field','invert','Invert pattern')}
       </Section>
-      <Section number="04" title="Palette" onRandomize={()=>randomize('palette')} onReset={()=>replace(reassignColours({...project,palette:createDefaultProject().palette}))}><Select label="Colour by" value={project.palette.mode} options={ [['height','Pattern at assignment'],['position','Column at assignment'],['solid','Solid']] } onChange={mode=>replace(reassignColours(project,mode))}/><p className="control-note">Tile colours are locked while you edit the geometry.</p><button type="button" className="secondary-action" disabled={project.palette.mode==='solid'} onClick={()=>replace(reassignColours(project))}>Reassign from current design</button><div className="palette-label">COLOUR STUDIES</div><div className="palette-list">{PALETTES.map((p, i) => <button type="button" key={`${p.name}-${i}`} className="palette-choice" aria-label={`Use ${p.name} palette`} title={p.name} onClick={() => update('palette','colors',[...p.colors])}>{p.colors.map((color,j) => <span key={j} style={{background:color}}/>)}</button>)}</div><div className="color-inputs">{project.palette.colors.map((color,i) => <label key={i}>Colour {i+1}<input type="color" value={color} onChange={e => { const colors = [...project.palette.colors]; colors[i] = e.target.value; update('palette','colors',colors); }} onFocus={beginEdit} onBlur={endEdit}/></label>)}</div><div className="palette-actions"><button type="button" disabled={project.palette.colors.length>=8} onClick={()=>update('palette','colors',[...project.palette.colors,project.palette.colors.at(-1)])}>Add colour</button><button type="button" disabled={project.palette.colors.length<=1} onClick={()=>update('palette','colors',project.palette.colors.slice(0,-1))}>Remove colour</button></div></Section>
+      <Section number="04" title="Palette" onRandomize={()=>randomize('palette')} onReset={()=>replace(reassignColours({...project,palette:createDefaultProject().palette}))}><Select label="Colour by" value={project.palette.mode} options={ [['height','Pattern at assignment'],['position','Column at assignment'],['solid','Solid']] } onChange={mode=>replace(reassignColours(project,mode))}/><p className="control-note">Tile colours are locked while you edit the geometry.</p><button type="button" className="secondary-action" disabled={project.palette.mode==='solid'} onClick={()=>replace(reassignColours(project))}>Reassign from current design</button><div className="palette-label">Preset palettes</div><div className="palette-list">{PALETTES.map((p, i) => <button type="button" key={`${p.name}-${i}`} className="palette-choice" aria-label={`Use ${p.name} palette`} title={p.name} onClick={() => update('palette','colors',[...p.colors])}>{p.colors.map((color,j) => <span key={j} style={{background:color}}/>)}</button>)}</div><div className="color-inputs">{project.palette.colors.map((color,i) => <label key={i}>Colour {i+1}<input type="color" value={color} onChange={e => { const colors = [...project.palette.colors]; colors[i] = e.target.value; update('palette','colors',colors); }} onFocus={beginEdit} onBlur={endEdit}/></label>)}</div><div className="palette-actions"><button type="button" disabled={project.palette.colors.length>=8} onClick={()=>update('palette','colors',[...project.palette.colors,project.palette.colors.at(-1)])}>Add colour</button><button type="button" disabled={project.palette.colors.length<=1} onClick={()=>update('palette','colors',project.palette.colors.slice(0,-1))}>Remove colour</button></div></Section>
       <Section number="05" title="Print profile" defaultOpen={false} onReset={()=>replace({...project,print:createDefaultProject().print})}>
         <Select label="Printer" value={project.print.preset} options={ [['custom','Custom'],...PRINTERS.map(p=>[p.id,p.name])] } onChange={id=>replace(usePrinterPreset(project,id))}/>
         {slider('print','bedX','Bed width',5,1000,1,'mm')}{slider('print','bedY','Bed depth',5,1000,1,'mm')}{slider('print','bedZ','Build height',5,1000,1,'mm')}
@@ -152,8 +197,8 @@ export default function App() {
           <input maxLength={80} value={project.title} onChange={event=>update(null,'title',event.target.value)} onFocus={beginEdit} onBlur={endEdit}/>
         </label>
       </Section>
-    </aside><SidebarResize/>{mobile && <button type="button" className="mobile-scrim" aria-label="Dismiss controls backdrop" onClick={() => setMobile(false)}/>}
-    <div className="stage-column">
+    </aside><SidebarResize/>{mobile && <button type="button" className="mobile-scrim" aria-label="Dismiss controls backdrop" tabIndex={-1} onClick={closeControls}/>}
+    <div className="stage-column" inert={mobile?true:undefined}>
       <div className={`canvas ${maximized?'canvas-maximized':''}`}>
         <Suspense fallback={<div className="graphics-fallback">Loading the 3D renderer…</div>}>
           <Viewport ref={viewportRef} onReady={rendererReady} onUnavailable={rendererUnavailable} project={project} panel={panel} onSelect={tile=>setSelectedId(tile?.id??null)} selectedId={selected?.id} cameraMode={cameraMode} fitToken={fitToken}/>
@@ -194,12 +239,13 @@ export default function App() {
           <button type="button" aria-label="Fit to view" title="Fit to view" onClick={()=>setFitToken(n=>n+1)}><Focus size={16}/></button>
           <button type="button" aria-label="Download PNG" title="Download PNG" disabled={!canCapture||!canExport||!size.count} onClick={()=>viewportRef.current?.capture()}><Camera size={16}/></button>
         </div>
-        <div className="canvas-hint">DRAG TO ORBIT <span>·</span> SCROLL TO ZOOM</div>
+        {initialProject&&<span className="shared-note">Shared copy · Save to keep edits</span>}
       </div>
     </div></main>
+    {sharing&&<ShareDialog {...sharing} onClose={()=>setSharing(null)}/>}
     {dialog && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeDialog();}}><div className="modal" role="dialog" aria-modal="true" aria-label="Export parts">
       <button type="button" ref={closeRef} className="icon-button modal-close" aria-label="Close export dialog" onClick={closeDialog}><X size={19}/></button>
-      <span className="eyebrow">READY TO MAKE</span><h2>From screen to sculpture<span>.</span></h2>
+      <h2>Export parts</h2>
       <div className="export-summary"><div><span>PARTS</span><strong>{size.count.toLocaleString()}</strong></div><div><span>PRINTER</span><strong>{printer}</strong></div><div><span>BUILD VOLUME</span><strong>{project.print.bedX} × {project.print.bedY} × {project.print.bedZ} mm</strong></div></div>
       <p><strong>Parts ZIP:</strong> individual STL files, project JSON and both assembly maps. {project.print.engrave?'Rear IDs are recessed where the base and nozzle allow.':'Rear engraving is off; label parts as you remove them.'}</p>
       <button type="button" className="outline-button" disabled={!canExport||!size.count||!!job} onClick={exportPackage}>Download package</button>
