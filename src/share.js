@@ -1,0 +1,1 @@
+// Scoped share-link codec.
