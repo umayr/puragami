@@ -28,6 +28,8 @@ describe('design share codec', () => {
     }
     const badVersion = btoa(JSON.stringify({ schemaVersion: 99, generatorVersion: 99 }));
     expect(() => decodeDesignHash(`#design=v1.${badVersion.replace(/=/g, '')}`)).toThrow(/version/i);
+    expect(() => decodeDesignHash('#design=v1._w')).toThrow(/UTF-8/i);
+    expect(() => decodeDesignHash('#design=v1._x')).toThrow(/encoding/i);
   });
 
   it('rejects truncation and oversized tokens before decoding', () => {
@@ -38,8 +40,10 @@ describe('design share codec', () => {
 
   it('returns a validated deep copy and rejects invalid input projects', () => {
     const source = createDefaultProject();
+    source.unknownExtension = 'not part of the project schema';
     const result = decodeDesignHash(encodeDesignHash(source));
     expect(result).not.toBe(source);
+    expect(result).not.toHaveProperty('unknownExtension');
     result.layout.rows = 3;
     expect(source.layout.rows).toBe(20);
     source.schemaVersion = 99;

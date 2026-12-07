@@ -4,8 +4,9 @@ Puragami (plastic + origami) is a JavaScript-only browser app for designing para
 
 ## Features
 
-- Combine square, staggered hexagon, alternating triangle, or spaced pentagon footprints with 14 relief shapes and straight, bevelled or stepped bases. Edit shape-specific settings such as twist, cup depth, vein sharpness and detail.
-- Explore 26 original studies grouped into Polygons, Peaks, Folds, Radial, Organic and Modular. Nine patterns include angular folds, spiral and crater fields, ripples and repeating mosaic. Randomize a category or the whole design, and undo any result.
+- Combine square, staggered hexagon, alternating triangle, or spaced pentagon footprints with 15 relief shapes and straight, bevelled or stepped bases. Edit shape-specific settings such as twist, cup depth, vein sharpness and detail.
+- Explore 27 original studies grouped into Polygons, Peaks, Folds, Radial, Organic and Modular. Nine patterns include angular folds, spiral and crater fields, ripples and repeating mosaic. Randomize a category or the whole design, and undo any result.
+- Use **Continuous surface** to sample one pattern across the panel, or vary individual tile angles and lean with **Tile pose**.
 - Shape the panel with an oval, diamond, archipelago or local image stencil. Hidden cells never become print parts, and remaining tile IDs do not change.
 - Tile colours stay assigned during geometry and pattern edits. Use **Reassign from current design** to update the mapping deliberately, or randomize the palette separately.
 - Click a tile to inspect its dimensions, print warnings and STL export in a canvas overlay. The camera toolbar also has an **Inspect first tile** shortcut. Maximize the canvas, switch to the numbered rear guide, or turn on triangle wires.
@@ -35,7 +36,7 @@ npm run build
 npm run preview
 ```
 
-Preview is served at <http://127.0.0.1:4173> by default.
+Preview is served at <http://127.0.0.1:4173> by default. Open [Showcase](http://127.0.0.1:4173/showcase.html) for eight original designs rendered in the editor. The gallery is plain HTML/CSS and local WebP files. Each image opens the settings used for its render. To regenerate it after changing `scripts/showcase-designs.mjs`, build the editor and run the preview first, then run `node scripts/build-showcase.mjs` with Playwright Chromium installed. Build again to copy the generated gallery to `dist/`.
 
 ## Tests
 
@@ -58,7 +59,9 @@ The browser tests cover Chromium, Firefox, and WebKit.
 
 ## Projects and exports
 
-Project files are editable `.puragami.json` documents, not meshes. The shape library saves V3 projects and reads both V1 and V2. V1 keeps its original colour assignment and unengraved backs. Some extreme oblique coral and ridge forms have safer sidewalls in V3.
+Project files are editable `.puragami.json` documents, not meshes. The editor saves V4 and opens V1–V3. Older designs retain fixed tile pose; V1 keeps its original colour assignment and unengraved backs.
+
+**Share → Copy link** encodes a validated snapshot of the project’s parameter names and values as UTF-8 JSON in a versioned base64url fragment (`#design=v1.…`). The recipient opens a separate editable copy without using or overwriting their normal autosave. Use **Save** to keep edits or **Share** again to make a new snapshot. The fragment is not sent to the web host, but it is not encrypted: anyone with the link can read the project title, settings and binary stencil mask. It carries no source image, slicer template, or account information. Some messaging tools truncate long links; a project file is the alternative.
 
 Use **Layout → Silhouette → Image stencil** to define a map or outline from your own PNG, JPEG or WebP. Light pixels keep tiles; dark or transparent pixels hide them. The mask is sampled locally at 48 × 48 and stretched to the selected grid. The project stores the mask, not the source image; only kept cells are included in print packages and assembly maps.
 
@@ -81,6 +84,7 @@ Plate preview shows footprint bounds, not brims, supports, the print head, or th
 - `src/workers/`: revision-tagged generation and cancellable snapshot exports off the UI thread.
 - `src/Viewport.jsx`: merged low-poly chunks, demand rendering, picking and camera controls.
 - `src/studio.jsx`: bounded history, IndexedDB autosave/recovery and worker lifecycle.
+- `src/share.js` and `public/showcase.html`: validated project URLs and a static gallery generated from canonical design snapshots.
 - `src/export/`: recessed IDs, binary STL, packed generic 3MF, manifests and mirrored assembly maps.
 
 
