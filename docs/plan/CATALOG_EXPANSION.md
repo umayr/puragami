@@ -12,7 +12,7 @@ Public [catalog pages 1–5](https://www.paragami.com/collections/all) list tape
 - Relief profiles: existing taper/peak/ridge/coral plus twisted polygon, rounded cone, folds, bowl, helical ramp, dome, leaf, mushroom, moss, ripple.
 - Spatial patterns: existing wave/rings/bulge/noise plus angular folds, crater, spiral, ripples, repeating mosaic.
 - Silhouette selection: built-in oval, diamond, archipelago; optionally sample a local raster stencil with black/transparent background. Omit hidden cells from all exports without renumbering.
-- Maintain version 2 additive defaults and validate extension data; existing projects use original geometry and colour. No backend or proprietary files.
+- Save version 3 and read V1/V2 with compatible defaults; this prevents old builds from silently dropping silhouette data. Preserve colour assignments. Refine unsafe extreme coral and ridge sidewall geometry. No backend or proprietary files.
 
 ## Stages
 1. Layout and topology: contract, primitives, parameter model, depth/triangle-budget bounds.
@@ -20,10 +20,15 @@ Public [catalog pages 1–5](https://www.paragami.com/collections/all) list tape
 3. Verification: geometry/layout/export property tests, browser workflows, independent review and native slicer samples. Explicitly note physical-test limits.
 
 ## Current phase
-Shape engine and catalog synthesis in progress.
+Implemented and verified locally.
 
 ## Next step
-Implement the closed procedural profiles and footprint types.
+Hand off the verified local preview and usage notes.
 
 ## Progress
 - Clean worktree at eb45811. Catalog pages 1–5 inspected; no proprietary geometry/templates downloaded.
+- Scoped form Implementer produced profiles with known tessellation/curve gaps. Lead fixed tessellation, made moss curve effective, integrated caps and added exact footprint and assembly handling. Study worker authored 18 original recipes; expanded to 20 plus six existing studies.
+- Added local PNG/JPEG/WebP stencil sampled to a validated 48×48 mask, built-in silhouettes, grouped library and mesh thumbnails. Stencils preserve original coordinates and are enforced by exports.
+- Independent static reviewer found no actionable issues. Later numerical cross-section sweep detected extreme sidewall crossings; fixed coral phase and triangle ridge ring correspondence, added derived tests and reran successfully (2800 sampled planes).
+- Unit 34/34, build exit 0 (existing Three.js advisory), final frozen browser suite 57/57, native Bambu Studio --info exit 0 with 20 manifold fixtures. Earlier browser run had an unrelated delayed-autosave timeout on WebKit; final run passed.
+- No physical print or revised hardware frame-rate certification. Verified dense preview uses reduced detail without altering fabrication settings. Captured Turning Pentagons screenshot.

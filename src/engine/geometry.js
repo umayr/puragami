@@ -55,12 +55,15 @@ export function generateTile(project,row,column,trusted=false,previewDetail) {
     const peak=add(fit([offset]),height);for(let i=0;i<n;i++)faces.push(shoulder+i,shoulder+(i+1)%n,peak);
   }else if(!handled&&s.family==='coral'){
     const subdivisions=previewDetail===undefined?(bounded?4:24/n):Math.min(bounded?4:24/n,previewDetail+2),length=n*subdivisions;
+    // Rotate the scallop profile through a fixed radial parameterization. Turning
+    // the mouth's vertices across their shoulder sectors can fold the sidewalls.
+    const waves=Array.from({length},(_,i)=>Math.cos((i*2*Math.PI/length-radians(residual))*s.lobes)),maxWave=Math.max(...waves);
     const mouth=fit(Array.from({length},(_,i)=>{
-      const phase=i*2*Math.PI/length,r=s.taper*(.83+.15*Math.cos(phase*s.lobes));
-      if(bounded){const a=ring[Math.floor(i/subdivisions)],d=ring[(Math.floor(i/subdivisions)+1)%n],t=(i%subdivisions)/subdivisions;return capPoint((a[0]+(d[0]-a[0])*t)*r,(a[1]+(d[1]-a[1])*t)*r);}
-      const a=phase+radians(hex?-150:-135);return capPoint(Math.cos(a)*w/2*r,Math.sin(a)*h/2*r);
+      const phase=i*2*Math.PI/length,r=s.taper*(.83+.15*waves[i]);
+      if(bounded){const a=ring[Math.floor(i/subdivisions)],d=ring[(Math.floor(i/subdivisions)+1)%n],t=(i%subdivisions)/subdivisions;return [offset[0]+(a[0]+(d[0]-a[0])*t)*r,offset[1]+(a[1]+(d[1]-a[1])*t)*r];}
+      const a=phase+radians(hex?-150:-135);return [offset[0]+Math.cos(a)*w/2*r,offset[1]+Math.sin(a)*h/2*r];
     }));
-    const crest=i=>height-relief*Math.min(.15,s.cupDepth*.6)*(1-Math.cos(i*2*Math.PI/length*s.lobes))/2;
+    const crest=i=>height-relief*Math.min(.15,s.cupDepth*.6)*(maxWave-waves[i])/2;
     const outer=add(mouth,crest);
     for(let i=0;i<n;i++){
       const j=(i+1)%n,edge=i*subdivisions;
@@ -74,7 +77,14 @@ export function generateTile(project,row,column,trusted=false,previewDetail) {
     sides(outer,inner,length);
     for(let i=0;i<length;i++)faces.push(inner+i,inner+(i+1)%length,floor);
   }else if(!handled){
-    const top=fit(ring.map(([a,d])=>capPoint(a*s.taper,d*s.taper*(s.family==='ridge'?1-s.ridge:1))));
+    const narrow=s.family==='ridge'?1-s.ridge:1;
+    const top=fit(ring.map(([a,d])=>{
+      if(!bounded)return capPoint(a*s.taper,d*s.taper*narrow);
+      // Keep cyclic vertex correspondence on odd polygons. Rotate only the
+      // ridge's compression axis, not the polygon around its shoulder vertices.
+      const u=(a*offsetCos+d*offsetSin)*s.taper,v=(-a*offsetSin+d*offsetCos)*s.taper*narrow;
+      return [offset[0]+u*offsetCos-v*offsetSin,offset[1]+u*offsetSin+v*offsetCos];
+    }));
     const upper=add(top,height);sides(shoulder,upper,n);
     for(let i=1;i<n-1;i++)faces.push(upper,upper+i,upper+i+1);
   }

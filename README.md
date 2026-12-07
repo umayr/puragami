@@ -4,8 +4,9 @@ Puragami (plastic + origami) is a JavaScript-only browser app for designing para
 
 ## Features
 
-- Choose square or staggered hexagon tiles, taper/peak/ridge/coral shapes, and straight, bevelled or stepped bases. Adjust rotation continuously without rotating the footprint off the grid.
-- Explore four height patterns and six design presets. Randomize the whole geometry or one category at a time; each randomization is undoable.
+- Combine square, staggered hexagon, alternating triangle, or spaced pentagon footprints with 14 relief shapes and straight, bevelled or stepped bases. Edit shape-specific settings such as twist, cup depth, vein sharpness and detail.
+- Explore 26 original studies grouped into Polygons, Peaks, Folds, Radial, Organic and Modular. Nine patterns include angular folds, spiral and crater fields, ripples and repeating mosaic. Randomize a category or the whole design, and undo any result.
+- Shape the panel with an oval, diamond, archipelago or local image stencil. Hidden cells never become print parts, and remaining tile IDs do not change.
 - Tile colours stay assigned during geometry and pattern edits. Use **Reassign from current design** to update the mapping deliberately, or randomize the palette separately.
 - Inspect your tiles in a full-height desktop viewport, maximize it, switch to the numbered rear guide, or turn on triangle wires. Print-fit advisories appear in the inspector.
 - Undo/redo, save/open project JSON, and download PNGs, STL parts, or packed 3MF plates.
@@ -56,7 +57,9 @@ The browser tests cover Chromium, Firefox, and WebKit. See [docs/VALIDATION.md](
 
 ## Projects and exports
 
-Project files are editable `.puragami.json` documents, not meshes. Existing Relief Studio V1 saves and `.relief.json` files open with their original colour assignment and without adding engraving by default.
+Project files are editable `.puragami.json` documents, not meshes. The shape library saves V3 projects and reads both V1 and V2. V1 keeps its original colour assignment and unengraved backs. Some extreme oblique coral and ridge forms have safer sidewalls in V3.
+
+Use **Layout → Silhouette → Image stencil** to define a map or outline from your own PNG, JPEG or WebP. Light pixels keep tiles; dark or transparent pixels hide them. The mask is sampled locally at 48 × 48 and stretched to the selected grid. The project stores the mask, not the source image; only kept cells are included in print packages and assembly maps.
 
 Both export ZIPs include project JSON, a manifest, and **front and rear** SVG assembly maps. Coordinates are in millimetres. The individual-parts option exports STL; STL contains no colour information.
 
@@ -66,7 +69,7 @@ To pack plates, choose **Print profile → Printer** (Bambu A1 mini, A1, P1S, or
 
 ## Architecture and performance
 
-- `src/engine/`: versioned parameter validation, deterministic fields and canonical closed tile solids.
+- `src/engine/`: versioned validation, footprints and masks, study recipes, deterministic fields and closed tile solids.
 - `src/workers/`: revision-tagged generation and cancellable snapshot exports off the UI thread.
 - `src/Viewport.jsx`: merged low-poly chunks, demand rendering, picking and camera controls.
 - `src/studio.jsx`: bounded history, IndexedDB autosave/recovery and worker lifecycle.
@@ -74,8 +77,8 @@ To pack plates, choose **Print profile → Printer** (Bambu A1 mini, A1, P1S, or
 
 With a production preview running, `npm run benchmark` records local results in `docs/performance.json`. The software-renderer UI p95 does not certify the original 150 ms target or hardware-GPU 60 fps; see the validation report for exact limits. No physical print or mounting test has been performed.
 
-Screenshots: [desktop](docs/screenshots/studio-desktop.png) · [mobile](docs/screenshots/studio-mobile.png).
+Screenshots: [study library](docs/screenshots/catalog-pentagons.png) · [mobile editor](docs/screenshots/studio-mobile.png).
 
 ## Limits and privacy
 
-The project schema permits at most 10,000 tiles; 2,500 or fewer are recommended for a more manageable interactive project. These are application limits/guidance, not measured performance guarantees. Work, autosave, and exports are handled locally in the browser; the app does not upload designs, use a backend, or fetch fonts from a service.
+The schema permits up to 10,000 grid cells. Start smaller, especially for detailed organic forms. The worker can simplify dense previews; exports always use the requested detail. Large fabrication packages may require lower detail, fewer parts, or engraving disabled. Regular pentagons are spaced rather than claimed to tessellate; mushroom caps may require print supports. These are application limits/guidance, not measured performance guarantees. Work, autosave, and exports are handled locally in the browser; the app does not upload designs, use a backend, or fetch fonts from a service.

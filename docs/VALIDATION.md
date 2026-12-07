@@ -1,6 +1,16 @@
 # Implementation validation
 
-## Puragami update
+## Shape library expansion
+
+- **34 unit tests and 57 frozen-production browser checks passed**, with browser checks running on Chromium, Firefox and WebKit. `npm run build` passed; Vite still advises on the large lazy Three.js chunk.
+- New browser cases exercised the collection picker, pentagon twist controls, helix/spiral parameters, preserved palette, and local PNG stencil → inverted sparse layout → 3MF archive and mirrored SVG.
+- Sampled 840 shape/footprint/base/rotation combinations for oriented manifold adjacency. A separate 2,800-plane sweep found crossings in some extreme oblique coral and triangular ridge fixtures before correction. Re-parameterized their upper rings and repeated the sweep with no crossings found; a focused regression is retained. Sampling is not a proof for every numeric combination.
+- Bambu Studio 02.08.02.61 `--info` loaded 14 obliquely oriented STL samples (one per profile) plus six triangular crease objects from one packed 3MF. It reported all 20 as manifold. No toolpaths, physical prints or mounting checks were performed.
+- Dense-preview guard verified with a 10,000-cell hex mushroom project: lower detail is used for preview within the triangle budget; canonical print geometry retains requested detail. No new physical-GPU FPS target is claimed.
+- The independent reviewer traced geometry, migration, sparse selection and fabrication statically; the lead executed the tests and section sweep. The initial browser run passed both new workflows on every engine but timed out in the pre-existing delayed-autosave check on WebKit. Final frozen build passed all 57.
+- [Turning Pentagons screenshot](screenshots/catalog-pentagons.png). The 26 studies are new parameter recipes or retained Puragami originals, not copied Paragami geometry.
+
+## Puragami update (previous release)
 
 - `npm test`: **26 passed**, including V1 project migration, stable tile colour through parameter edits, deterministic randomization, 144 footprint/shape/base/angle fixtures, engraved STL, rear map orientation and 3MF packing.
 - `npm run build`: exit 0, with the existing lazy Three.js chunk size advisory.
