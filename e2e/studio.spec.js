@@ -238,6 +238,43 @@ test('printer preset exports numbered engraved parts in packed 3MF files', async
   const plate=unzipSync(files[manifest.plates[0].filename]);expect(strFromU8(plate['3D/3dmodel.model'])).toContain('unit="millimeter"');
 });
 
+test('grouped study recipes load real procedural shapes and preserve project palette',async({page})=>{
+  await page.getByLabel('Study collection',{exact:true}).selectOption('Polygons');
+  await page.getByRole('button',{name:'Turning Pentagons',exact:true}).click();await ready(page);
+  await expect(page.getByLabel('Footprint',{exact:true})).toHaveValue('pentagon');
+  await expect(page.getByLabel('Shape',{exact:true})).toHaveValue('twist');
+  await setNumber(page,'Twist',-36);await ready(page);
+  const saved=await downloaded(page,()=>page.getByRole('button',{name:'Save',exact:true}).click());
+  expect(JSON.parse(saved.bytes).shape.twist).toBe(-36);expect(JSON.parse(saved.bytes).palette.colors[0]).toBe('#f1d4bc');
+  await page.getByLabel('Study collection',{exact:true}).selectOption('Radial');
+  await page.getByRole('button',{name:'Orbiting Helix',exact:true}).click();await ready(page);
+  await expect(page.getByLabel('Shape',{exact:true})).toHaveValue('helix');
+  await expect(page.getByLabel('Pattern',{exact:true})).toHaveValue('spiral');
+  await expect(page.getByLabel('Spiral arms value',{exact:true})).toBeVisible();
+});
+
+test('a local image stencil drives sparse plate and rear map exports',async({page})=>{
+  await setNumber(page,'Rows',2);await setNumber(page,'Columns',4);
+  await page.getByLabel('Footprint',{exact:true}).selectOption('triangle');
+  await page.getByLabel('Silhouette',{exact:true}).selectOption('stencil');
+  await expect(page.getByText('No tiles match this silhouette.',{exact:false})).toBeVisible();
+  const base64=await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=c.height=48;
+    const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,24,48);return c.toDataURL().split(',')[1];
+  });
+  await page.getByLabel('Load stencil image',{exact:true}).setInputFiles({name:'mask.png',mimeType:'image/png',buffer:Buffer.from(base64,'base64')});
+  await expect(page.getByText('No tiles match this silhouette.',{exact:false})).toBeHidden();await ready(page);
+  await page.getByLabel('Invert stencil',{exact:true}).check();await ready(page);
+  await page.getByRole('button',{name:'Inspect first tile',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'R01-C03',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Export parts',exact:true}).click();
+  const downloadedZip=await downloaded(page,()=>page.getByRole('button',{name:'Download 3MF plates',exact:true}).click());
+  const zip=unzipSync(downloadedZip.bytes),m=JSON.parse(strFromU8(zip['manifest.json']));
+  expect(m.parts.map(t=>t.id)).toEqual(['R01-C03','R01-C04','R02-C03','R02-C04']);
+  expect(strFromU8(zip['assembly-rear.svg'])).toContain('R02-C04');
+  expect(strFromU8(zip['assembly-rear.svg'])).not.toContain('R01-C01');
+});
+
 test('camera orbit and front view change the rendered image', async ({page}) => {
   const canvas=page.locator('canvas');
   const before=await canvas.screenshot();

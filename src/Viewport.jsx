@@ -88,7 +88,7 @@ const Scene=forwardRef(function Scene({project,panel,onSelect,selectedId,cameraM
   useEffect(()=>{if(!panel)return;const frame=requestAnimationFrame(()=>{gl.render(scene,camera);onReady?.();});return()=>cancelAnimationFrame(frame);},[gl,scene,camera,panel,onReady]);
   const a=project.view.lightAngle*Math.PI/180,d=panel?Math.max(panel.width,panel.height)*2:1000;
   const chunks=[];if(panel)for(let i=0;i<panel.tiles.length;i+=256)chunks.push(<Chunk key={`${i}-${panel.count}`} panel={panel} start={i} end={Math.min(panel.tiles.length,i+256)} project={project} onSelect={onSelect}/>);
-  return <><color attach="background" args={[project.view.background]}/><ambientLight intensity={1.1}/><directionalLight position={[Math.cos(a)*d,Math.sin(a)*d,d*1.4]} intensity={2.5}/><directionalLight position={[-d,-d,d*.8]} intensity={.35}/><directionalLight position={[0,0,-d]} intensity={.85}/>{chunks}{panel&&cameraMode==='back'&&<RearLabels panel={panel}/>}<Selection panel={panel} selectedId={selectedId}/><Controls panel={panel} mode={cameraMode} fitToken={fitToken}/></>;
+  return <><color attach="background" args={[project.view.background]}/><ambientLight intensity={1.1}/><directionalLight position={[Math.cos(a)*d,Math.sin(a)*d,d*1.4]} intensity={2.5}/><directionalLight position={[-d,-d,d*.8]} intensity={.35}/><directionalLight position={[0,0,-d]} intensity={.85}/>{chunks}{panel?.count>0&&cameraMode==='back'&&<RearLabels panel={panel}/>}<Selection panel={panel} selectedId={selectedId}/><Controls panel={panel} mode={cameraMode} fitToken={fitToken}/></>;
 });
 class SceneBoundary extends Component {
   state={error:false};static getDerivedStateFromError(){return {error:true};}
