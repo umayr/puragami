@@ -54,7 +54,7 @@ test('canvas, dimensions, shape, pattern, palette and edit history work', async 
 test('save JSON, local autosave, reload and validated reimport', async ({ page }) => {
   await page.getByLabel('Project title').fill('E2E study');
   const save = await downloaded(page, () => page.getByRole('button', { name: 'Save' }).click());
-  expect(save.name).toContain('.relief.json');
+  expect(save.name).toContain('.puragami.json');
   expect(JSON.parse(save.bytes.toString()).title).toBe('E2E study');
   await expect(page.getByText('Saved locally')).toBeVisible({ timeout: 10000 });
   await page.reload();
@@ -94,6 +94,8 @@ test('PNG capture downloads an image', async ({ page }) => {
 });
 
 test('export cancellation at the stress limit recovers the editor', async ({ page }) => {
+  await openSection(page, 'Print profile');
+  await page.getByLabel('Engrave rear IDs',{exact:true}).uncheck();
   await setNumber(page, 'Rows', 100);
   await setNumber(page, 'Columns', 100);
   await ready(page);
@@ -185,6 +187,53 @@ test('worker failure disables stale exports and retry restores them', async ({pa
   await expect(page.getByRole('button',{name:'Export selected STL'})).toBeDisabled();
   await page.getByRole('button',{name:'Retry',exact:true}).click();await ready(page);
   await expect(page.getByRole('button',{name:'Export selected STL'})).toBeEnabled();
+});
+
+test('desktop preview fills the viewport and supports rear view, wires and maximize', async ({page}) => {
+  await expect(page).toHaveTitle(/Puragami/);
+  const canvas=page.locator('canvas');await expect(canvas).toBeVisible();
+  expect((await canvas.boundingBox()).height).toBeGreaterThan(750);
+  await page.getByRole('button',{name:'Back',exact:true}).click();
+  await expect(page.getByText('REAR ASSEMBLY GUIDE')).toBeVisible();
+  const before=await canvas.screenshot();
+  await page.getByRole('button',{name:'Wireframe',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Wireframe',exact:true})).toHaveAttribute('aria-pressed','true');
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  expect((await canvas.screenshot()).equals(before)).toBe(false);
+  await page.getByRole('button',{name:'Maximize preview',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Exit maximized preview'})).toBeVisible();
+  await expect.poll(async()=>Math.round((await canvas.boundingBox()).height)).toBe(1000);
+  await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'Maximize preview',exact:true})).toBeVisible();
+});
+
+test('new shapes and rotation preserve appearance colours; randomizers undo', async ({page}) => {
+  await page.getByRole('button',{name:'Inspect first tile'}).click();const rgb=await page.locator('.selected-colour').innerText();
+  await page.getByLabel('Footprint',{exact:true}).selectOption('hex');
+  await page.getByLabel('Shape',{exact:true}).selectOption('coral');
+  await page.getByLabel('Base profile',{exact:true}).selectOption('bevel');
+  await expect(page.getByRole('slider',{name:'Rotation',exact:true})).toBeVisible();await setNumber(page,'Rotation',37);
+  await expect(page.getByLabel('Cup depth value')).toBeVisible();
+  await page.getByRole('button',{name:'Randomize pattern',exact:true}).click();await ready(page);
+  await expect(page.locator('.selected-colour')).toHaveText(rgb);
+  const before=await page.getByLabel('Project title').inputValue();
+  await page.getByRole('button',{name:'Randomize design',exact:true}).click();
+  await expect(page.getByLabel('Project title')).not.toHaveValue(before);
+  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.getByLabel('Project title')).toHaveValue(before);
+  await expect(page.getByRole('spinbutton',{name:'Rotation value',exact:true})).toHaveValue('37');
+});
+
+test('printer preset exports numbered engraved parts in packed 3MF files', async ({page})=>{
+  await setNumber(page,'Rows',2);await setNumber(page,'Columns',3);
+  await openSection(page,'Print profile');
+  await page.getByLabel('Printer',{exact:true}).selectOption('a1-mini');
+  await expect(page.getByLabel('Bed width value',{exact:true})).toHaveValue('180');await ready(page);
+  await page.getByRole('button',{name:'Export parts',exact:true}).click();
+  const result=await downloaded(page,()=>page.getByRole('button',{name:'Download 3MF plates',exact:true}).click());
+  const files=unzipSync(result.bytes),manifest=JSON.parse(strFromU8(files['manifest.json']));
+  expect(result.name).toMatch(/-printer-plates\.zip$/);
+  expect(manifest.printer.name).toBe('Bambu Lab A1 mini');expect(manifest.parts).toHaveLength(6);expect(manifest.unmarked).toBe(0);
+  expect(strFromU8(files['assembly-rear.svg'])).toContain('001001');
+  const plate=unzipSync(files[manifest.plates[0].filename]);expect(strFromU8(plate['3D/3dmodel.model'])).toContain('unit="millimeter"');
 });
 
 test('camera orbit and front view change the rendered image', async ({page}) => {
