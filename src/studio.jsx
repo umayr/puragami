@@ -62,7 +62,8 @@ export function useProject() {
   const endEdit=useCallback(()=>{const before=gesture.current;gesture.current=null;if(before&&JSON.stringify(before)!==JSON.stringify(current.current))push(before);},[]);
   const update=useCallback((group,key,value)=>{
     const next=structuredClone(current.current);
-    if(group)next[group][key]=value;else next[key]=value;
+    const target=group?next[group]:next;
+    target[key]=typeof value==='function'?value(target[key]):value;
     if(group==='print'&&['bedX','bedY','bedZ'].includes(key))next.print.preset='custom';
     apply(next);
   },[apply]);

@@ -2,6 +2,7 @@ import { FIELD_TYPES, fieldValue } from './fields.js';
 import { activeCells, FOOTPRINTS, gridMetrics, SILHOUETTES, STENCIL_SIZE } from './layout.js';
 export { FOOTPRINTS, SILHOUETTES, STENCIL_SIZE, footprintDimensions } from './layout.js';
 export { FIELD_TYPES };
+import { STUDIES } from './studies.js';
 
 export const PALETTES = [
   { name: 'Terracotta', colors: ['#f1d4bc','#e7b18f','#d68b68','#b86144','#84432f'] },
@@ -75,15 +76,21 @@ export function reassignColours(project,mode=project.palette.mode){
 }
 const presetNames=['Tidal rhythm','Orbital','Soft terrain','Wild strata','Coral colony','Honeycomb folds'];
 const descriptions=['A quiet, directional flow','Concentric peaks in motion','A landscape of gentle contours','Seeded, organic variation','A reef of scalloped cups','A tessellation of bevelled hexagons'];
-export const PRESETS=['wave','rings','bulge','noise','coral','hex'].map((id,i)=>{
+const featured=['wave','rings','bulge','noise','coral','hex'].map((id,i)=>{
   const p=createDefaultProject();p.title=presetNames[i];p.field.type=i<4?id:i===4?'noise':'wave';
   if(i===1){p.shape.family='peak';p.field.frequency=1.1;p.field.radius=.85;}
   if(i===2){p.shape.taper=.6;p.shape.offsetX=0;p.shape.offsetY=0;p.field.radius=.65;}
   if(i===3){p.shape.family='peak';p.palette.colors=[...PALETTES[2].colors];}
   if(i===4){p.layout={...p.layout,rows:14,columns:16,footprint:'hex',tileSize:36};Object.assign(p.shape,{family:'coral',base:'bevel',taper:.85,maxHeight:44,offsetX:0,offsetY:0});p.palette.colors=[...PALETTES[3].colors];}
   if(i===5){p.layout.footprint='hex';Object.assign(p.shape,{family:'ridge',base:'step',rotation:25,ridge:.78,maxHeight:35});}
-  return {id,name:presetNames[i],description:descriptions[i],project:reassignColours(p)};
+  return {id,name:presetNames[i],category:'Featured',description:descriptions[i],project:reassignColours(p)};
 });
+export const PRESETS=[...featured,...STUDIES.map(study=>{
+  const p=createDefaultProject();p.title=study.name;
+  Object.assign(p.layout,study.layout);Object.assign(p.shape,study.shape);Object.assign(p.field,study.field);
+  if(study.palette!==undefined)p.palette.colors=[...PALETTES[study.palette].colors];
+  return {id:study.id,name:study.name,category:study.category,description:study.description,project:validateProject(reassignColours(p))};
+})];
 export function colorIndex(p,tile){
   const {mode,anchor,colors}=p.palette;
   if(mode==='solid')return 0;

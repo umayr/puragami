@@ -21,3 +21,4 @@
 }
 @media(max-width:350px){.canvas-tools button{padding:7px 5px}}
 @media(prefers-reduced-motion:reduce){.sidebar{transition:none}}
+.preset-block .select-control{margin-bottom:12px}.preset-art{background:#f1ebe1;border:1px solid #e9dfd3}.preset span{font-size:10px;line-height:1.25;white-space:normal;overflow:hidden;min-height:2.5em}.preset:focus-visible .preset-art{outline:1px solid #b95d3e}.stencil-controls{padding:10px;background:#f8f6f2;margin:8px 0 16px}.stencil-label{display:flex;gap:7px;flex-direction:column;font-size:11px;color:#695b51}.stencil-label input{max-width:100%;font-size:10px}.stencil-controls .toggle-control{margin-top:12px;margin-bottom:6px}.empty-preview{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(36ch,82%);padding:14px;background:#faf7ef;border:1px solid #d8c7b7;text-align:center;font-size:13px;color:#4d4136;line-height:1.5;pointer-events:none}
