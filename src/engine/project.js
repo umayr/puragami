@@ -1,4 +1,7 @@
-import { fieldValue } from './fields.js';
+import { FIELD_TYPES, fieldValue } from './fields.js';
+import { activeCells, FOOTPRINTS, gridMetrics, SILHOUETTES, STENCIL_SIZE } from './layout.js';
+export { FOOTPRINTS, SILHOUETTES, STENCIL_SIZE, footprintDimensions } from './layout.js';
+export { FIELD_TYPES };
 
 export const PALETTES = [
   { name: 'Terracotta', colors: ['#f1d4bc','#e7b18f','#d68b68','#b86144','#84432f'] },
@@ -12,14 +15,15 @@ export const PRINTERS = [
   {id:'a1', name:'Bambu Lab A1', bedX:256, bedY:256, bedZ:256},
   {id:'p1s', name:'Bambu Lab P1S', bedX:256, bedY:256, bedZ:256},
 ];
-export const SHAPES = [['taper','Tapered block'],['peak','Faceted peak'],['ridge','Ridge'],['coral','Coral cup']];
+export const SHAPE_GROUPS=[['Polygons',[['taper','Tapered block'],['twist','Twisted polygon']]],['Peaks',[['peak','Faceted peak'],['cone','Rounded cone'],['coral','Coral cup']]],['Folds',[['ridge','Ridge'],['fold','Pleated fold']]],['Radial',[['bowl','Crater bowl'],['helix','Helical ramp'],['dome','Dome']]],['Organic',[['leaf','Veined leaf'],['mushroom','Mushroom'],['moss','Moss cushion'],['ripple','Water ripples']]]];
+export const SHAPES=SHAPE_GROUPS.flatMap(([,forms])=>forms);
 export const BASES = [['straight','Straight'],['bevel','Bevelled foot'],['step','Stepped plinth']];
-const field = {type:'wave',frequency:1.6,angle:35,phase:0,centerX:.5,centerY:.5,radius:.6,falloff:2,invert:false,seed:42,octaves:3};
+const field = {type:'wave',frequency:1.6,angle:35,phase:0,centerX:.5,centerY:.5,radius:.6,falloff:2,invert:false,seed:42,octaves:3,warp:.5,repeat:3};
 const print = {preset:'custom',bedX:220,bedY:220,bedZ:250,minFeature:1,margin:5,spacing:3,nozzle:.4,engrave:true};
-const dimensionsDefault = {rows:20,columns:20,tileSize:30,gap:1,footprint:'square'};
+const dimensionsDefault = {rows:20,columns:20,tileSize:30,gap:1,footprint:'square',silhouette:'full',stencil:'',stencilInvert:false};
 const defaults = {
-  schemaVersion:2,generatorVersion:2,title:'Tidal study',layout:dimensionsDefault,
-  shape:{family:'taper',base:'straight',baseInset:.1,minHeight:6,maxHeight:60,baseThickness:2,taper:.32,offsetX:.12,offsetY:-.06,rotation:0,alternate:false,ridge:.6,cupDepth:.45,lobes:6},
+  schemaVersion:3,generatorVersion:3,title:'Tidal study',layout:dimensionsDefault,
+  shape:{family:'taper',base:'straight',baseInset:.1,minHeight:6,maxHeight:60,baseThickness:2,taper:.32,offsetX:.12,offsetY:-.06,rotation:0,alternate:false,ridge:.6,cupDepth:.45,lobes:6,strength:.85,twist:24,curve:1,detail:2},
   field,palette:{colors:PALETTES[0].colors,mode:'height',anchor:{field:{...field},rows:20,columns:20}},print,
   view:{edges:false,wireframe:false,lightAngle:45,background:'#e9e8e2'},
 };
@@ -34,19 +38,21 @@ const color=(v,path)=>{if(typeof v!=='string'||!/^#[0-9a-f]{6}$/i.test(v))throw 
 const object=(v,path)=>{if(!v||typeof v!=='object'||Array.isArray(v))throw Error(`${path} must be an object.`);return v;};
 const count=(v,path)=>number(v,path,1,100,true);
 function validateField(input,path) {
-  const f=object(input,path),n=(key,min,max,int)=>number(f[key],`${path}.${key}`,min,max,int);
-  return {type:choice(f.type,`${path}.type`,['wave','rings','bulge','noise']),frequency:n('frequency',.1,12),angle:n('angle',0,360),phase:n('phase',0,360),centerX:n('centerX',0,1),centerY:n('centerY',0,1),radius:n('radius',.05,2),falloff:n('falloff',.2,8),invert:flag(f.invert,`${path}.invert`),seed:n('seed',0,4294967295,true),octaves:n('octaves',1,6,true)};
+  const f={warp:.5,repeat:3,...object(input,path)},n=(key,min,max,int)=>number(f[key],`${path}.${key}`,min,max,int);
+  return {type:choice(f.type,`${path}.type`,FIELD_TYPES.map(([id])=>id)),frequency:n('frequency',.1,12),angle:n('angle',0,360),phase:n('phase',0,360),centerX:n('centerX',0,1),centerY:n('centerY',0,1),radius:n('radius',.05,2),falloff:n('falloff',.2,8),invert:flag(f.invert,`${path}.invert`),seed:n('seed',0,4294967295,true),octaves:n('octaves',1,6,true),warp:n('warp',0,2),repeat:n('repeat',2,8,true)};
 }
 export function validateProject(input){
   const value=object(input,'Project');
   const legacy=value.schemaVersion===1&&value.generatorVersion===1;
-  if(!legacy&&(value.schemaVersion!==2||value.generatorVersion!==2))throw Error('Unsupported project version.');
+  const compatibleV2=value.schemaVersion===2&&value.generatorVersion===2;
+  if(!legacy&&!compatibleV2&&(value.schemaVersion!==3||value.generatorVersion!==3))throw Error('Unsupported project version.');
   const {title}=value;
   if(typeof title!=='string'||title.length>80||/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/.test(title)||/(?:[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF])/.test(title))throw Error('Title is invalid.');
   const l=object(value.layout,'Layout'),s=object(value.shape,'Shape'),p=object(value.palette,'Palette'),pr=object(value.print,'Print profile'),vw=object(value.view,'View');
-  const layout={rows:count(l.rows,'Rows'),columns:count(l.columns,'Columns'),tileSize:number(l.tileSize,'Tile size',5,200),gap:number(l.gap,'Gap',.5,20),footprint:legacy?'square':choice(l.footprint,'Footprint',['square','hex'])};
+  const layout={rows:count(l.rows,'Rows'),columns:count(l.columns,'Columns'),tileSize:number(l.tileSize,'Tile size',5,200),gap:number(l.gap,'Gap',.5,20),footprint:legacy?'square':choice(l.footprint,'Footprint',FOOTPRINTS.map(([id])=>id)),silhouette:legacy?'full':choice(l.silhouette??'full','Silhouette',SILHOUETTES.map(([id])=>id)),stencil:legacy?'':l.stencil??'',stencilInvert:legacy?false:flag(l.stencilInvert??false,'Invert stencil')};
+  if(typeof layout.stencil!=='string'||(layout.stencil!==''&&(layout.stencil.length!==STENCIL_SIZE**2||/[^01]/.test(layout.stencil))))throw Error('Image stencil is invalid.');
   if(layout.rows*layout.columns>10000)throw Error('Layout exceeds 10,000 tiles.');
-  const shape={family:choice(s.family,'Shape',legacy?['taper','peak']:SHAPES.map(([id])=>id)),base:legacy?'straight':choice(s.base,'Base profile',BASES.map(([id])=>id)),baseInset:legacy?.1:number(s.baseInset,'Base inset',.02,.22),minHeight:number(s.minHeight,'Minimum height',1,200),maxHeight:number(s.maxHeight,'Maximum height',1,200),baseThickness:number(s.baseThickness,'Base thickness',.2,20),taper:number(s.taper,'Taper',.05,.95),offsetX:number(s.offsetX,'Offset X',-.45,.45),offsetY:number(s.offsetY,'Offset Y',-.45,.45),rotation:number(s.rotation,'Rotation',0,legacy?270:360),alternate:flag(s.alternate,'Alternate rotation'),ridge:legacy?.6:number(s.ridge,'Ridge span',.05,.9),cupDepth:legacy?.45:number(s.cupDepth,'Cup depth',.1,.85),lobes:legacy?6:number(s.lobes,'Coral lobes',3,12,true)};
+  const shape={family:choice(s.family,'Shape',legacy?['taper','peak']:SHAPES.map(([id])=>id)),base:legacy?'straight':choice(s.base,'Base profile',BASES.map(([id])=>id)),baseInset:legacy?.1:number(s.baseInset,'Base inset',.02,.22),minHeight:number(s.minHeight,'Minimum height',1,200),maxHeight:number(s.maxHeight,'Maximum height',1,200),baseThickness:number(s.baseThickness,'Base thickness',.2,20),taper:number(s.taper,'Taper',.05,.95),offsetX:number(s.offsetX,'Offset X',-.45,.45),offsetY:number(s.offsetY,'Offset Y',-.45,.45),rotation:number(s.rotation,'Rotation',0,legacy?270:360),alternate:flag(s.alternate,'Alternate rotation'),ridge:legacy?.6:number(s.ridge,'Ridge span',.05,.9),cupDepth:legacy?.45:number(s.cupDepth,'Cup depth',.1,.85),lobes:legacy?6:number(s.lobes,'Profile repeats',3,12,true),strength:legacy?.85:number(s.strength??.85,'Relief strength',.1,1),twist:legacy?24:number(s.twist??24,'Twist',-60,60),curve:legacy?1:number(s.curve??1,'Profile curve',.25,2.5),detail:legacy?2:number(s.detail??2,'Profile detail',1,3,true)};
   if(legacy&&![0,90,180,270].includes(shape.rotation))throw Error('Invalid legacy rotation.');
   if(shape.baseThickness>=shape.minHeight)throw Error('Base thickness must be smaller than minimum height.');
   if(shape.minHeight>shape.maxHeight)throw Error('Minimum height must not exceed maximum height.');
@@ -57,14 +63,12 @@ export function validateProject(input){
   const basePrint=legacy?{...print,...pr,preset:'custom',engrave:false}:pr;
   const validatedPrint={preset:choice(basePrint.preset,'Printer',['custom',...PRINTERS.map(p=>p.id)]),bedX:number(basePrint.bedX,'Bed width',5,1000),bedY:number(basePrint.bedY,'Bed depth',5,1000),bedZ:number(basePrint.bedZ,'Build height',5,1000),minFeature:number(basePrint.minFeature,'Minimum feature',.1,5),margin:number(basePrint.margin,'Plate margin',0,50),spacing:number(basePrint.spacing,'Part spacing',.5,30),nozzle:number(basePrint.nozzle,'Nozzle diameter',.2,1.2),engrave:flag(basePrint.engrave,'Engrave IDs')};
   const view={edges:flag(vw.edges,'Edges'),wireframe:legacy?false:flag(vw.wireframe,'Wireframe'),lightAngle:number(vw.lightAngle,'Light angle',0,360),background:color(vw.background,'Background')};
-  return {schemaVersion:2,generatorVersion:2,title,layout,shape,field,palette,print:validatedPrint,view};
+  return {schemaVersion:3,generatorVersion:3,title,layout,shape,field,palette,print:validatedPrint,view};
 }
 export function parseProject(text){if(typeof text!=='string'||text.length>1048576||new TextEncoder().encode(text).byteLength>1048576)throw Error('Project JSON exceeds 1 MiB (1MiB).');return validateProject(JSON.parse(text));}
-export function footprintDimensions(layout){return [layout.tileSize,layout.footprint==='hex'?2*layout.tileSize/Math.sqrt(3):layout.tileSize];}
 export function dimensions(project){
-  const {layout,shape}=project,{rows,columns,tileSize:s,gap,footprint}=layout, pitch=s+gap;
-  const hex=footprint==='hex',[w,h]=footprintDimensions(layout);
-  return {width:w+(columns-1)*pitch+(hex&&rows>1?pitch/2:0),height:h+(rows-1)*pitch*(hex?Math.sqrt(3)/2:1),depth:shape.maxHeight,count:rows*columns};
+  const {layout,shape}=project,{width,height}=gridMetrics(layout);
+  return {width,height,depth:shape.maxHeight,count:layout.silhouette&&layout.silhouette!=='full'?activeCells(layout).length:layout.rows*layout.columns};
 }
 export function reassignColours(project,mode=project.palette.mode){
   return {...project,palette:{...project.palette,mode,anchor:{rows:project.layout.rows,columns:project.layout.columns,field:{...project.field}}}};

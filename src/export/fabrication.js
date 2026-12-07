@@ -2,6 +2,7 @@ import { BufferGeometry, BufferAttribute, Mesh } from 'three';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { zipSync, strToU8 } from 'fflate';
 import { colorIndex, dimensions, footprintDimensions, PRINTERS, validateProject } from '../engine/project.js';
+import { activeCells, footprintRing, includesCell } from '../engine/layout.js';
 import { generateTile, tilePlacement, validateMesh } from '../engine/geometry.js';
 import { engraveBack } from './engraving.js';
 import { packPlates, encodePlate } from './plates.js';
@@ -18,17 +19,22 @@ function encodeTile(tile) {
   try {const data=new STLExporter().parse(mesh,{binary:true});return new Uint8Array(data.buffer,data.byteOffset,data.byteLength);}
   finally {geometry.dispose();mesh.material.dispose();}
 }
-export function tileSTL(project,row,column){return encodeTile(forPrinting(validateProject(project),row,column));}
+export function tileSTL(project,row,column){
+  const p=validateProject(project);
+  if(!includesCell(p.layout,row,column))throw Error('This tile is outside the current silhouette.');
+  return encodeTile(forPrinting(p,row,column));
+}
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 const number=v=>Number(v.toFixed(5));
 export function assemblySVG(project,tiles,{rear=false}={}) {
-  const p=validateProject(project),{width,height}=dimensions(p),[w,h]=footprintDimensions(p.layout),hex=p.layout.footprint==='hex';
-  const margin=Math.max(15,w*.5),font=Math.min(4,w*.125);
+  const p=validateProject(project),{width,height}=dimensions(p),[w,h]=footprintDimensions(p.layout),ring=footprintRing(p.layout);
+  const margin=Math.max(15,w*.5),font=Math.min(4,w*(p.layout.footprint==='triangle'?.095:.125));
   const view=rear?'Rear view (−Z), mirrored left–right, top ↑':'Front view (+Z), top ↑';
-  const outline=hex?`<polygon points="0,${number(-h/2)} ${number(w/2)},${number(-h/4)} ${number(w/2)},${number(h/4)} 0,${number(h/2)} ${number(-w/2)},${number(h/4)} ${number(-w/2)},${number(-h/4)}"`: `<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}"`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width+margin*2}mm" height="${height+margin*2}mm" viewBox="${-margin} ${-margin} ${width+margin*2} ${height+margin*2}"><title>${escape(p.title)} — ${rear?'rear':'front'} assembly map</title><rect x="${-margin}" y="${-margin}" width="${width+2*margin}" height="${height+2*margin}" fill="white"/><text x="0" y="${-margin*.45}" font-family="sans-serif" font-size="${Math.min(margin*.3,5)}">${view} · mm · ${escape(p.title)}</text>${tiles.map(tile=>{
     const index=tile.paletteIndex??colorIndex(p,tile),placement=tilePlacement(p,tile.row,tile.column),x=width/2+(rear?-placement.x:placement.x),y=height/2-placement.y;
-    const angle=(rear?1:-1)*placement.assemblyAngle,mark=tile.mark, label=rear?(mark?.marked?mark.text:'UNMARKED'):tile.id;
+    const angle=(rear?1:-1)*placement.assemblyAngle,mark=tile.mark,label=rear?(mark?.marked?mark.text:'UNMARKED'):tile.id;
+    const m=placement.transform,points=ring.map(([a,b])=>`${number((rear?-1:1)*(m[0]*a+m[4]*b))},${number(-(m[1]*a+m[5]*b))}`).join(' ');
+    const outline=`<polygon points="${points}"`;
     return `<g data-part="${escape(tile.id)}" transform="translate(${number(x)} ${number(y)})"><title>${escape(tile.id)}${mark?.reason?` — ${escape(mark.reason)}`:''}</title>${outline} fill="${p.palette.colors[index]}" stroke="#555" stroke-width="0.15"/><path d="M 0 ${number(-h*.17)} V ${number(-h*.39)} m ${number(-w*.07)} ${number(h*.07)} l ${number(w*.07)} ${number(-h*.07)} l ${number(w*.07)} ${number(h*.07)}" fill="none" stroke="#222" stroke-width="${w*.018}" transform="rotate(${angle})"/><rect x="${-w*.38}" y="${h*.07}" width="${w*.76}" height="${font*1.15}" fill="#fff" fill-opacity=".9"/><text x="0" y="${h*.07+font*.86}" text-anchor="middle" font-family="monospace" font-size="${font}">${escape(label)}</text>${rear?`<text x="0" y="${h*.07+font*2}" text-anchor="middle" font-family="monospace" font-size="${font*.68}">${escape(tile.id)}</text>`:''}</g>`;
   }).join('')}</svg>`;
 }
@@ -36,7 +42,8 @@ const limit=128*1024*1024;
 function checkAbort(signal){if(signal?.aborted)throw new DOMException('Export cancelled','AbortError');}
 const yieldOnce=()=>new Promise(resolve=>setTimeout(resolve,0));
 export async function buildPackage(project,{onProgress=()=>{},signal,packed=false}={}) {
-  const p=validateProject(project),{count}=dimensions(p),[w,d]=footprintDimensions(p.layout),{columns}=p.layout;
+  const p=validateProject(project),cells=activeCells(p.layout),count=cells.length,[w,d]=footprintDimensions(p.layout),{columns}=p.layout;
+  if(!count)throw Error('No tiles match the current silhouette.');
   const bodyTriangles=generateTile(p,0,0,true).positions.length/9;
   const possibleMark=p.print.engrave&&w>=20&&p.print.nozzle<=.6&&p.shape.baseThickness>=1.35;
   const upperTriangleLimit=bodyTriangles+(possibleMark?570:0);
@@ -50,7 +57,7 @@ export async function buildPackage(project,{onProgress=()=>{},signal,packed=fals
   // Non-packed exports stream each part to its ZIP entry. Packed exports group
   // only metadata at first and hold meshes for just one build plate at a time.
   for(let i=0;i<count;i++){
-    checkAbort(signal);const row=Math.floor(i/columns),column=i%columns;
+    checkAbort(signal);const cell=cells[i],row=Math.floor(cell/columns),column=cell%columns;
     const tile=packed?generateTile(p,row,column,true):forPrinting(p,row,column),part=metadata(tile);
     if(!packed){part.filename=`parts/${tile.id}-colour${part.paletteIndex+1}.stl`;part.mark=tile.mark;files[part.filename]=encodeTile(tile);}
     parts.push(part);

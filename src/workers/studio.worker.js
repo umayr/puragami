@@ -1,17 +1,18 @@
-import { validateProject, dimensions } from '../engine/project.js';
-import { generateTile, placeTile } from '../engine/geometry.js';
+import { validateProject } from '../engine/project.js';
+import { generateTile, panelPlan, placeTile } from '../engine/geometry.js';
 let latestRevision=0;
 const yieldTask=()=>globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise(resolve=>setTimeout(resolve,0));
 async function generate(project,revision,geometryKey) {
-  const p=validateProject(project),d=dimensions(p),first=generateTile(p,0,0,true),stride=first.positions.length;
-  const positions=new Float32Array(d.count*stride),tiles=[];
-  for(let i=0;i<d.count;i++){
+  const p=validateProject(project),{cells,first,detail,...bounds}=panelPlan(p,true),stride=first.positions.length,columns=p.layout.columns;
+  const positions=new Float32Array(cells.length*stride),tiles=[];
+  const batch=Math.max(8,Math.min(64,Math.floor(24000/stride*3)));
+  for(const [i,cell] of cells.entries()){
     if(revision!==latestRevision)return;
-    const row=Math.floor(i/p.layout.columns),column=i%p.layout.columns;
-    tiles.push(placeTile(i===0?first:generateTile(p,row,column,true),positions,i*stride));
-    if((i+1)%64===0)await yieldTask();
+    const row=Math.floor(cell/columns),column=cell%columns;
+    tiles.push(placeTile(i===0?first:generateTile(p,row,column,true,detail),positions,i*stride));
+    if((i+1)%batch===0)await yieldTask();
   }
-  if(revision===latestRevision)self.postMessage({type:'panel',revision,geometryKey,panel:{...d,positions,tiles}},[positions.buffer]);
+  if(revision===latestRevision)self.postMessage({type:'panel',revision,geometryKey,panel:{...bounds,simplified:detail!==undefined,positions,tiles}},[positions.buffer]);
 }
 self.onmessage=async({data})=>{
   try {
