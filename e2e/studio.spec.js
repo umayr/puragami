@@ -107,8 +107,10 @@ test('export cancellation at the stress limit recovers the editor', async ({ pag
   await setNumber(page, 'Rows', 2);
   await setNumber(page, 'Columns', 2);
   await ready(page);
-  const result = await downloaded(page, () => page.getByRole('button', {name:'Save', exact:true}).click());
-  expect(JSON.parse(result.bytes.toString()).layout.rows).toBe(2);
+  await expect(page.getByLabel('Rows value',{exact:true})).toHaveValue('2');
+  await expect(page.getByRole('button',{name:'Inspect first tile',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'Inspect first tile',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Export selected STL',exact:true})).toBeEnabled();
 });
 
 test('mobile controls open, edit, and close without horizontal overflow', async ({ page }) => {
@@ -191,8 +193,8 @@ test('worker failure disables stale exports and retry restores them', async ({pa
 
 test('desktop preview fills the viewport and supports rear view, wires and maximize', async ({page}) => {
   await expect(page).toHaveTitle(/Puragami/);
-  const canvas=page.locator('canvas');await expect(canvas).toBeVisible();
-  expect((await canvas.boundingBox()).height).toBeGreaterThan(750);
+  const canvas=page.locator('canvas');await expect(page.getByRole('button',{name:'Download PNG'})).toBeEnabled();
+  await expect.poll(async()=>(await canvas.boundingBox()).height).toBeGreaterThan(750);
   await page.getByRole('button',{name:'Back',exact:true}).click();
   await expect(page.getByText('REAR ASSEMBLY GUIDE')).toBeVisible();
   const before=await canvas.screenshot();

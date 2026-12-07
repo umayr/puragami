@@ -26,21 +26,23 @@ export function engraveBack(tile, project) {
   const minX=Math.min(...ring.map(p=>p.x)), maxX=Math.max(...ring.map(p=>p.x));
   const minY=Math.min(...ring.map(p=>p.y)), maxY=Math.max(...ring.map(p=>p.y));
   const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
-  // Fit the label inside the actual foot (an inset foot can be much smaller than tileSize).
-  const scale=Math.min(1, size/30,(maxX-minX-2*Math.max(nozzle,.45))/22.1), stroke=.55*scale, gap=.38*scale;
-  if (stroke<nozzle || gap<nozzle*.8) return fallback('Nozzle too wide for separated strokes');
+  // Derive clearances from the actual segment rectangles. The narrowest
+  // web is either between neighbouring digits or diagonal to a stroke end.
+  const w=3,h=6,t=.55,inset=.64,pitch=4.05,labelWidth=5*pitch+w+t;
+  const scale=Math.min(1,size/30,(maxX-minX-2*Math.max(nozzle,.45))/labelWidth);
+  const stroke=t*scale,gap=scale*Math.min(pitch-w-t,Math.SQRT2*(inset-t/2));
+  if(stroke<nozzle||gap<nozzle)return fallback('Nozzle too wide for the label strokes or material between them');
   const holes=[];
   const point=(x,y)=>({x:Math.fround(cx-x*scale),y:Math.fround(cy+y*scale)});
   const polygon=pts=>holes.push(pts.map(([x,y])=>point(x,y)));
   const rect=(x1,y1,x2,y2)=>polygon([[x1,y1],[x2,y1],[x2,y2],[x1,y2]]);
-  const w=3, h=6, t=.55, inset=.46;
   const segments={
     a:[inset,h-t/2,w-inset,h+t/2], g:[inset,h/2-t/2,w-inset,h/2+t/2], d:[inset,-t/2,w-inset,t/2],
     f:[-t/2,h/2+inset,t/2,h-inset], b:[w-t/2,h/2+inset,w+t/2,h-inset],
     e:[-t/2,inset,t/2,h/2-inset], c:[w-t/2,inset,w+t/2,h/2-inset]
   };
   for(let i=0;i<6;i++) {
-    const x=-10.75+i*3.7, y=-4.8;
+    const x=-(5*pitch+w)/2+i*pitch, y=-4.8;
     for(const s of DIGITS[Number(text[i])]) { const r=segments[s]; rect(x+r[0],y+r[1],x+r[2],y+r[3]); }
   }
   // A single arrow, pointing to local +Y; reflection changes only X.
