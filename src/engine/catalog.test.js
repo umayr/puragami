@@ -33,6 +33,34 @@ test('new profiles are closed, stable in stride and bounded at both detail extre
   }
 });
 
+test('oblique, offset coral and ridge rings do not fold across sampled cross sections',()=>{
+  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+  for(const [footprint,family] of [['square','coral'],['triangle','coral'],['triangle','ridge']])for(const rotation of [44.9,117,179.4]){
+    const p=project();p.layout.footprint=footprint;Object.assign(p.shape,{family,rotation,base:'step',baseInset:.22,offsetX:.45,offsetY:-.45,taper:.95,cupDepth:.85,lobes:12});
+    const {positions,height}=generateTile(p,0,1);
+    for(let k=1;k<11;k++){
+      const z=height*(k-.015)/11,segments=[];
+      for(let i=0;i<positions.length;i+=9){
+        const points=[];
+        for(let j=0;j<3;j++){
+          const a=i+3*j,b=i+3*((j+1)%3),d=positions[a+2]-z,e=positions[b+2]-z;
+          if(d*e<0){const t=d/(d-e);points.push([positions[a]+(positions[b]-positions[a])*t,positions[a+1]+(positions[b+1]-positions[a+1])*t]);}
+        }
+        if(points.length===2)segments.push(points);
+      }
+      let overlap=false;
+      for(let i=0;i<segments.length&&!overlap;i++){
+        const [a,b]=segments[i];
+        for(let j=i+1;j<segments.length;j++){
+          const [c,d]=segments[j];
+          if(cross(a,b,c)*cross(a,b,d)<-1e-7&&cross(c,d,a)*cross(c,d,b)<-1e-7){overlap=true;break;}
+        }
+      }
+      expect(overlap,`${footprint}/${family}/${rotation} at z=${z}`).toBe(false);
+    }
+  }
+});
+
 test('triangle lattice flips orientation and positive edge gap survives angled reliefs',()=>{
   const p=project();Object.assign(p.layout,{rows:2,columns:4,footprint:'triangle',tileSize:30,gap:2});p.shape.rotation=141;
   const ring=footprintRing(p.layout);
