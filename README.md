@@ -66,7 +66,14 @@ Both export ZIPs include project JSON, a manifest, and **front and rear** SVG as
 
 With **Engrave rear IDs** on, printable backs get a recessed six-digit row/column ID (`001002` = `R01-C02`) and an orientation arrow, where the foot size, thickness, and nozzle allow. The rear SVG is mirrored left–right and flags any unmarked parts; label those manually using the manifest and filenames or plate positions. The live Back view is a guide, not a simulation of the engraving. Engraving legibility has not been physically tested.
 
-To pack plates, choose **Print profile → Printer** (Bambu A1 mini, A1, P1S, or Custom), set a margin/spacing, then choose **Export parts → Download 3MF plates**. The archive contains one generic 3MF per build plate, grouped by colour, without machine settings or G-code. Open each in your slicer, select your actual printer and filament, and check the plate origin, printer keep-outs, clearances, supports and brims before slicing. Bed presets use nominal rectangular volumes, not a guarantee every point on the plate is usable. No backing or mounting hardware is generated.
+### Packed plates and native slicer projects
+
+1. Under **Print profile → Printer**, choose a Bambu A1 mini, A1, P1S, Prusa MINI+, MK4S, CORE One, or Custom. Set part spacing and plate margin.
+2. Open **Export parts**. Portable 3MF (geometry only) remains the default. You can preview the pack by **colour**, **mixed colours**, **assembly row**, or **height band**. Download a single active plate or the full ZIP (one 3MF per plate, plus assembly maps and manifest).
+3. Optionally choose **Bambu Studio project** or **PrusaSlicer project**. In that slicer, select the actual printer, print process and filament profiles, then use **Save Project As** to make a small trusted native `.3mf` (with a simple placeholder model if needed). Load it into the export dialog. Puragami takes its bed size, nozzle and print settings, and replaces the model and plate data. No template is uploaded, retained after closing, or copied into your editable project file. Source toolpaths, old hardware mappings and Prusa post-process commands are not carried over.
+4. For AMS, MMU or a tool changer, choose **Mixed colours** (or row/height groups) and assign each used palette colour to a distinct slot **configured in the template**. If the template has fewer slots than your design’s used colours, reduce the palette or use **By colour** and swap spools between plates. Portable 3MF records colour/part group information in the ZIP manifest; assign filaments in the slicer yourself.
+
+Plate preview shows footprint bounds, not brims, supports, the print head, or the actual purge/wipe tower. **Reserve right edge** can leave packing room, but does not tell the slicer where to put its tower. Verify the tool-to-spool mapping and actual printer clearance in the slicer before slicing. Native export currently supports rectangular FFF beds (including supported rectangular Bambu keep-outs). Puragami never connects to a printer or generates toolpaths. No backing or mounting hardware is generated.
 
 ## Architecture and performance
 

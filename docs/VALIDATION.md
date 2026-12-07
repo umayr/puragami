@@ -1,5 +1,12 @@
 # Implementation validation
 
+## Optional native slicer projects
+
+- **40 unit tests and 66 production browser checks passed** across Chromium, Firefox and WebKit. The new workflow covers the portable default, grouping and plate preview, native template rejection/acceptance, explicit filament mapping, and direct Bambu and Prusa `.3mf` downloads. The production build passed with the existing Three.js size advisory.
+- Unit regressions check both native archive structures and settings, bounds/keep-outs, height/row grouping, Prusa bed-origin offset, distinct slot validation, no source models/toolpaths, template sanitization, and compatibility with portable packages. Independent review found that an empty shelf could skip usable space above a keep-out; this is corrected and covered by a regression.
+- Bambu Studio 2.9.2.62 CLI reopened and re-exported a native A1 mini fixture with 0.20 mm print profile and four objects assigned to two configured filament slots (two parts on each slot), with auto-arrangement disabled for the check. PrusaSlicer 2.9.7 CLI loaded a two-tool test project, retained the template's 250 × 210 mm bed and 0.20 mm layer height, and produced a local test slice containing second-tool selections. Reference projects and generated toolpaths were scratch data. Puragami exports projects, not toolpaths.
+- No printer was connected or run. Compatibility with other slicer versions, profile-specific clearance, purge placement and actual spool mapping must be checked by the user. Native export supports rectangular FFF templates; no promise of arbitrary native metadata compatibility.
+
 ## Compact workspace update
 
 - Production build passed; 34 unit tests and 63 frozen-production browser checks passed on Chromium, Firefox and WebKit. Vite still reports the existing lazy Three.js chunk size advisory.

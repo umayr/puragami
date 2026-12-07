@@ -347,6 +347,19 @@ test('optional native mixed plates use template filaments and download individua
   expect(artifact.name).toMatch(/plate-001-mixed-bambu\.3mf$/);
   const pkg=unzipSync(artifact.bytes);expect(strFromU8(pkg['Metadata/model_settings.config'])).toMatch(/key="extruder" value="2"/);
   expect(strFromU8(pkg['Metadata/project_settings.config'])).toContain('A1 mini E2E');
+  await format.selectOption('prusa');
+  const prusaTemplate=zipSync({
+    'Metadata/Slic3r_PE.config':strToU8('; printer_settings_id = MK4S E2E\n; printer_technology = FFF\n; bed_shape = 0x0,250x0,250x210,0x210\n; max_print_height = 220\n; nozzle_diameter = 0.4,0.4\n'),
+    'Metadata/Slic3r_PE_model.config':strToU8('<config/>')
+  });
+  await page.getByLabel('Load native template',{exact:true}).setInputFiles({name:'mk4s.3mf',mimeType:'model/3mf',buffer:Buffer.from(prusaTemplate)});
+  await page.getByLabel('Filament slot for colour 1',{exact:true}).selectOption('1');
+  await page.getByLabel('Filament slot for colour 2',{exact:true}).selectOption('2');
+  const prusaFile=await downloaded(page,()=>page.getByRole('button',{name:'Download this plate',exact:true}).click());
+  const prusa3MF=unzipSync(prusaFile.bytes);
+  expect(prusaFile.name).toMatch(/plate-001-mixed-prusa\.3mf$/);
+  expect(strFromU8(prusa3MF['Metadata/Slic3r_PE.config'])).toContain('; printer_settings_id = MK4S E2E');
+  expect(strFromU8(prusa3MF['Metadata/Slic3r_PE_model.config'])).toContain('key="extruder" value="2"');
 });
 
 test('camera orbit and front view change the rendered image', async ({page}) => {

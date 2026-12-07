@@ -55,6 +55,11 @@ describe('native project exports',()=>{
     expect(Object.keys(unzipSync(zip[m.plates[0].filename]))).toEqual(['[Content_Types].xml','_rels/.rels','3D/3dmodel.model']);
   });
 
+  it('finds a usable shelf directly above a short keep-out instead of skipping a part height',()=>{
+    const plates=packPlates({bedX:100,bedY:30,bedZ:30,margin:0,spacing:0,keepOuts:[{x:0,y:0,w:90,h:10}]},[{id:'R01-C01',paletteIndex:0,dimensions:[20,20,20]}]);
+    expect(plates[0].parts).toEqual([{id:'R01-C01',x:0,y:10}]);
+  });
+
   it('groups by row, height or mixed and fits all parts outside exclusions and reserves',()=>{
     const parts=Array.from({length:24},(_,i)=>({id:`p${i}`,row:Math.floor(i/8),paletteIndex:i%2,dimensions:[20,18,5+i]}));
     const print={bedX:100,bedY:81,bedZ:120,margin:4,spacing:3,keepOuts:[{x:0,y:0,w:15,h:20}]};
