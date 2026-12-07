@@ -1,5 +1,5 @@
 import { chromium } from '@playwright/test';
-import { readdir, mkdir, writeFile } from 'node:fs/promises';
+import { readdir, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { unzipSync } from 'fflate';
 import { createDefaultProject } from '../src/engine/project.js';
 const baseURL=process.argv[2]||'http://127.0.0.1:4173';
@@ -38,13 +38,17 @@ try {
   const exported=await page.evaluate(async({project,url})=>{
     const worker=new Worker(url,{type:'module'}),start=performance.now();
     const bytes=await new Promise((resolve,reject)=>{worker.onerror=e=>reject(Error(e.message));worker.onmessage=event=>{if(event.data.type==='download')resolve(event.data.bytes);if(event.data.type==='error')reject(Error(event.data.message));};worker.postMessage({type:'export',kind:'package',id:'benchmark',filename:'benchmark',project});});
-    worker.terminate();return {ms:performance.now()-start,bytes:Array.from(bytes)};
+    worker.terminate();window.__benchmarkZip=bytes;return {ms:performance.now()-start,byteLength:bytes.byteLength};
   },{project,url:`${baseURL}/assets/${workerAsset}`});
   await mkdir('/tmp/relief-validation',{recursive:true});
-  const zip=new Uint8Array(exported.bytes),files=unzipSync(zip);
+  const [download]=await Promise.all([page.waitForEvent('download'),page.evaluate(()=>{
+    const url=URL.createObjectURL(new Blob([window.__benchmarkZip],{type:'application/zip'}));delete window.__benchmarkZip;
+    const link=document.createElement('a');link.href=url;link.download='benchmark-parts.zip';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  })]);
+  const zip=await readFile(await download.path()),files=unzipSync(zip);
   const firstPart=Object.keys(files).find(name=>name.endsWith('.stl'));
   await writeFile('/tmp/relief-validation/browser-export.stl',files[firstPart]);
-  const report={environment:{browser:browser.version(),viewport:'1440x1000',renderer:'headless Chromium / SwiftShader; not a physical-GPU FPS certification',baseURL},cases,export2500:{ms:exported.ms,zipBytes:zip.byteLength,stlParts:Object.keys(files).filter(n=>n.endsWith('.stl')).length},errors};
+  const report={environment:{browser:browser.version(),viewport:'1440x1000',renderer:'headless Chromium / SwiftShader; not a physical-GPU FPS certification',baseURL,engraving:project.print.engrave},cases,export2500:{ms:exported.ms,zipBytes:zip.byteLength,stlParts:Object.keys(files).filter(n=>n.endsWith('.stl')).length},errors};
   // Measure real UI updates separately from isolated worker round trips.
   for(const label of ['Rows','Columns']){await page.getByRole('spinbutton',{name:`${label} value`,exact:true}).fill('50');await page.getByRole('spinbutton',{name:`${label} value`,exact:true}).blur();}
   await page.getByText('Preview ready',{exact:true}).waitFor();
@@ -64,6 +68,7 @@ try {
   report.idleDrawCalls=await page.evaluate(async()=>{const frames=()=>new Promise(resolve=>{let n=0;const frame=()=>{if(++n>=40)resolve();else requestAnimationFrame(frame);};requestAnimationFrame(frame);});await frames();const before=window.__glMetrics.draws;await frames();return window.__glMetrics.draws-before;});
   await page.getByRole('button',{name:'Tidal rhythm',exact:true}).click();await page.getByText('Preview ready',{exact:true}).waitFor();
   await page.locator('.sidebar').evaluate(element=>{element.scrollTop=0;});
+  await page.getByText('Saved locally',{exact:true}).waitFor();
   await mkdir('docs/screenshots',{recursive:true});await page.screenshot({path:'docs/screenshots/studio-desktop.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().right<=0);await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await page.screenshot({path:'docs/screenshots/studio-mobile.png',fullPage:true});
   await writeFile('docs/performance.json',JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report,null,2));
