@@ -58,7 +58,7 @@ export function generateTile(project,row,column,trusted=false) {
       const a=i*2*Math.PI/length+radians(hex?-150:-135),r=s.taper*(.83+.15*Math.cos(i*2*Math.PI/length*s.lobes));
       return capPoint(Math.cos(a)*w/2*r,Math.sin(a)*h/2*r);
     }));
-    const crest=i=>height-relief*.15*(1-Math.cos(i*2*Math.PI/length*s.lobes))/2;
+    const crest=i=>height-relief*Math.min(.15,s.cupDepth*.6)*(1-Math.cos(i*2*Math.PI/length*s.lobes))/2;
     const outer=add(mouth,crest);
     for(let i=0;i<n;i++){
       const j=(i+1)%n,edge=i*subdivisions;

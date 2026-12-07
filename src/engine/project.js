@@ -20,7 +20,7 @@ const dimensionsDefault = {rows:20,columns:20,tileSize:30,gap:1,footprint:'squar
 const defaults = {
   schemaVersion:2,generatorVersion:2,title:'Tidal study',layout:dimensionsDefault,
   shape:{family:'taper',base:'straight',baseInset:.1,minHeight:6,maxHeight:60,baseThickness:2,taper:.32,offsetX:.12,offsetY:-.06,rotation:0,alternate:false,ridge:.6,cupDepth:.45,lobes:6},
-  field,palette:{colors:PALETTES[0].colors,mode:'height',anchor:{field,rows:20,columns:20}},print,
+  field,palette:{colors:PALETTES[0].colors,mode:'height',anchor:{field:{...field},rows:20,columns:20}},print,
   view:{edges:false,wireframe:false,lightAngle:45,background:'#e9e8e2'},
 };
 export function createDefaultProject(){return structuredClone(defaults);}

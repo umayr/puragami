@@ -36,10 +36,11 @@ export default function App() {
   const size = dimensions(project);
   const printer = PRINTERS.find(p=>p.id===project.print.preset)?.name??'Custom';
   const [partWidth,partDepth] = footprintDimensions(project.layout);
-  const inPlateBounds=partWidth<=project.print.bedX-2*project.print.margin&&partDepth<=project.print.bedY-2*project.print.margin&&Math.max(0,...(panel?.tiles.map(tile=>tile.height)??[]))<=project.print.bedZ;
+  const deepest=panel?.tiles.reduce((max,tile)=>Math.max(max,tile.height),0)??project.shape.maxHeight;
+  const inPlateBounds=partWidth<=project.print.bedX-2*project.print.margin&&partDepth<=project.print.bedY-2*project.print.margin&&deepest<=project.print.bedZ;
   const randomize=group=>{endEdit();replace(randomizeProject(project,group));if(group==='all'||group==='layout')setSelectedId(null);};
   const warnings = selected ? printWarnings(project, selected) : [];
-  const exportWarnings = printWarnings(project, {height: project.shape.maxHeight});
+  const exportWarnings = printWarnings(project, {height:deepest});
   const set = (group, key) => value => update(group, key, value);
   const slider = (group, key, label, min, max, step, unit) => <Slider key={key} label={label} value={project[group][key]} min={min} max={max} step={step} unit={unit} onChange={set(group, key)} beginEdit={beginEdit} endEdit={endEdit} />;
   const select = (group, key, label, options) => <Select label={label} value={project[group][key]} options={options} onChange={set(group, key)} />;
