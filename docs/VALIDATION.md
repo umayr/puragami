@@ -1,6 +1,19 @@
 # Implementation validation
 
-## Scope and method
+## Puragami update
+
+- `npm test`: **26 passed**, including V1 project migration, stable tile colour through parameter edits, deterministic randomization, 144 footprint/shape/base/angle fixtures, engraved STL, rear map orientation and 3MF packing.
+- `npm run build`: exit 0, with the existing lazy Three.js chunk size advisory.
+- Frozen production Playwright: **51 passed** across Chromium, Firefox and WebKit. New flows assert the >750 px desktop canvas at 1,000 px viewport height, full-height maximize, rear view, wire toggle, oblique rotation, pattern/global randomization and undo, and actual packed 3MF downloads with numbered parts. Initial failed runs surfaced resize readiness timing and a Chromium cancellation test timeout; the final run passed after checking fitted canvas readiness and editor/export recovery directly.
+- Bambu Studio 02.08.02.61 `--info`, scratch settings: six engraved hex-coral objects in one generic A1 mini 3MF plus one marked STL all loaded as single manifold parts, with expected 35 × 40.414520 mm XY dimensions. It does not establish printer profile compatibility, actual toolpaths or physical engraving legibility.
+- Independent reviewers checked cancellation wiring (the UI terminates and recreates the worker, including during sync compression) and found narrower actual material webs between engraved strokes than the original advisory. The engraving now checks spacing against the actual segment dimensions. Native slicer checking was repeated after that change.
+- Printer dimensions are nominal: see the [3MF Core specification](https://3mf.io/spec/) and Bambu Lab [A1 mini](https://bambulab.com/en/a1-mini/tech-specs), [A1](https://bambulab.com/en/a1/tech-specs) and [P1S](https://bambulab.com/en/p1s/tech-specs) specifications. Generic 3MF export does not set device configuration, material, support or G-code.
+
+The updated [Puragami benchmark](performance.json) used headless Chromium/SwiftShader at 1440 × 1000. A 2,500-tile baseline square project generated in 8.8 ms worker round-trip p95; 10,000 in 30.2 ms. A 2,500-part STL ZIP with engraving on took 5.49 s and was 12.45 MB. Software-renderer UI timing (149 ms median / 426 ms p95, including input automation and two frames) did not meet the provisional UI target in this measurement and is not a physical-GPU FPS benchmark. The settled viewport produced zero idle draw calls, and 30 palette edits did not increase the live GL buffer count.
+
+The following sections record the original Relief Studio baseline for comparison, not Puragami's final timing or feature set.
+
+## Original scope and method
 
 The printable-model MVP is implemented: JavaScript React/R3F/Three.js SPA, procedural taper/peak solids, four fields, layout/shape/palette/print controls, local project persistence and fabrication exports. No backend, paid service, uploaded design, WASM CAD engine or copied reference mesh is required.
 
@@ -15,7 +28,7 @@ Verification was performed on an Apple M1 Max / 32 GiB macOS host with Node 26.1
 | `npm run build` | Exit 0. Vite retains a bundle-size advisory for the Three.js chunk: about 738 kB minified / 191 kB gzip. Renderer code is split/lazy-loaded; exports are lazy worker modules. |
 | `npm audit --omit=dev --audit-level=moderate` | Exit 0; 0 reported runtime dependency vulnerabilities. This is not a full security audit. |
 | `PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173 npm run test:e2e` | 42 checks passed across Chromium, Firefox and WebKit in the production run; exit 0. |
-| `npm run benchmark` | Exit 0; generation, export, UI timing, idle draw calls, colour-buffer lifecycle and screenshots recorded in [performance.json](performance.json). |
+| `npm run benchmark` | Exit 0; original generation, export, UI timing, idle draw calls, and colour-buffer lifecycle recorded below. |
 | Bambu Studio 02.08.02.61 CLI `--info` | All seven checked STLs reported one manifold part, positive volume and expected dimensions. No G-code was generated or sent to a printer. |
 
 The browser regression suite covers real canvas rendering and orbit changes; dimensions/family/pattern/rings controls and palette undo/redo; save/import/download/reload; binary STL and ZIP/SVG contents; PNG capture; 10,000-tile export cancellation and recovery; mobile drawer edits; unavailable local storage; text-draft numeric editing; invalid/future/falsy autosave preservation; delayed-write ordering; worker failure and retry. It rejects unexpected external HTTP(S) requests and uncaught page errors.
@@ -40,7 +53,7 @@ This substantiates slicer import, numeric scale and solid topology for those exa
 
 ## Performance observations and limits
 
-See [performance.json](performance.json) for exact numbers. Measurements use headless Chromium/SwiftShader, 1440 × 1000, with baseline materials and no edge overlay/dynamic shadows. They are not a physical-GPU FPS certification or a benchmark on the proposed M1 Air / 8 GiB reference device.
+Original measurements use headless Chromium/SwiftShader, 1440 × 1000, with baseline materials and no edge overlay/dynamic shadows. They are not a physical-GPU FPS certification or a benchmark on the proposed M1 Air / 8 GiB reference device.
 
 - Worker round-trip p95: approximately 1.6 ms / 5.0 ms / 18.4 ms / 71.6 ms for 100 / 625 / 2,500 / 10,000 tiles respectively. Six timed samples after two warmups at each size; p95 here is the conservative maximum of that small sample.
 - A 2,500-part print package took approximately 0.80 seconds and contained 2,500 STLs in a 1.09 MB ZIP.

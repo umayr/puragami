@@ -1,12 +1,14 @@
-# Relief Studio
+# Puragami
 
-Relief Studio is a JavaScript-only, local browser application for designing parametric tiled relief panels and preparing per-tile fabrication exports. Geometry and project data are generated in your browser; the app has no upload service or backend.
+Puragami (plastic + origami) is a JavaScript-only browser app for designing parametric wall art and exporting printable tiles. Geometry and project data are generated in your browser; the app has no upload service or backend.
 
 ## Features
 
-- Start from one of four field presets; edit tile layout, shape, height field, palette, and print-bed settings.
-- Preview and inspect the panel in a WebGL 3D viewport; select tiles and see printer-fit/feature advisories.
-- Undo/redo edits, save/open project JSON, and export individual parts or a fabrication ZIP.
+- Choose square or staggered hexagon tiles, taper/peak/ridge/coral shapes, and straight, bevelled or stepped bases. Adjust rotation continuously without rotating the footprint off the grid.
+- Explore four height patterns and six design presets. Randomize the whole geometry or one category at a time; each randomization is undoable.
+- Tile colours stay assigned during geometry and pattern edits. Use **Reassign from current design** to update the mapping deliberately, or randomize the palette separately.
+- Inspect your tiles in a full-height desktop viewport, maximize it, switch to the numbered rear guide, or turn on triangle wires. Print-fit advisories appear in the inspector.
+- Undo/redo, save/open project JSON, and download PNGs, STL parts, or packed 3MF plates.
 - Browser-local autosave keeps one active project. If a saved record is invalid, the app reports recovery rather than silently treating it as valid. Save a JSON backup for portability.
 
 ## Requirements
@@ -54,11 +56,13 @@ The browser tests cover Chromium, Firefox, and WebKit. See [docs/VALIDATION.md](
 
 ## Projects and exports
 
-Project files are versioned JSON containing editable parameters, not meshes. Save them to preserve and continue editing a design; open accepts project JSON.
+Project files are editable `.puragami.json` documents, not meshes. Existing Relief Studio V1 saves and `.relief.json` files open with their original colour assignment and without adding engraving by default.
 
-Fabrication dimensions use millimetres. The parts ZIP contains individually named STL files, project JSON, a manifest, front-view assembly SVG, and a README. The manifest identifies parts and their dimensions, colors, and assembly transforms; the SVG documents the front-view arrangement. PNG is a viewport image capture, not fabrication geometry. Color assignments and palette colors are visual/organizational metadata: STL geometry does not encode color.
+Both export ZIPs include project JSON, a manifest, and **front and rear** SVG assembly maps. Coordinates are in millimetres. The individual-parts option exports STL; STL contains no colour information.
 
-Keep part IDs (for example `R01-C01`) with the printed parts so they can be identified during assembly. Follow the manifest and front-view SVG for placement; do not assume a mirrored or back view. The flat-back geometry is intended to sit on a print surface. Printer-bed fit and minimum-feature messages are advisories based on entered settings, not guarantees for a particular printer, material, slicer, orientation, or process. Inspect each STL in your slicer and validate the physical result before use. The app does not provide backing, mounting hardware, paper templates, or STEP/CAD exports.
+With **Engrave rear IDs** on, printable backs get a recessed six-digit row/column ID (`001002` = `R01-C02`) and an orientation arrow, where the foot size, thickness, and nozzle allow. The rear SVG is mirrored left–right and flags any unmarked parts; label those manually using the manifest and filenames or plate positions. The live Back view is a guide, not a simulation of the engraving. Engraving legibility has not been physically tested.
+
+To pack plates, choose **Print profile → Printer** (Bambu A1 mini, A1, P1S, or Custom), set a margin/spacing, then choose **Export parts → Download 3MF plates**. The archive contains one generic 3MF per build plate, grouped by colour, without machine settings or G-code. Open each in your slicer, select your actual printer and filament, and check the plate origin, printer keep-outs, clearances, supports and brims before slicing. Bed presets use nominal rectangular volumes, not a guarantee every point on the plate is usable. No backing or mounting hardware is generated.
 
 ## Architecture and performance
 
@@ -66,7 +70,7 @@ Keep part IDs (for example `R01-C01`) with the printed parts so they can be iden
 - `src/workers/`: revision-tagged generation and cancellable snapshot exports off the UI thread.
 - `src/Viewport.jsx`: merged low-poly chunks, demand rendering, picking and camera controls.
 - `src/studio.jsx`: bounded history, IndexedDB autosave/recovery and worker lifecycle.
-- `src/export/`: validated binary STL, ZIP, manifest and front-view assembly map.
+- `src/export/`: recessed IDs, binary STL, packed generic 3MF, manifests and mirrored assembly maps.
 
 With a production preview running, `npm run benchmark` records local results in `docs/performance.json`. The software-renderer UI p95 does not certify the original 150 ms target or hardware-GPU 60 fps; see the validation report for exact limits. No physical print or mounting test has been performed.
 
