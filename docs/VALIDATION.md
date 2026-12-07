@@ -1,5 +1,10 @@
 # Implementation validation
 
+## Compact workspace update
+
+- Production build passed; 34 unit tests and 63 frozen-production browser checks passed on Chromium, Firefox and WebKit. Vite still reports the existing lazy Three.js chunk size advisory.
+- New browser checks cover actual rendered tile picking, in-view STL action and dismissal in maximized mode, no document scroll at 1280×760 and 390×844, and pointer/keyboard sidebar resizing, reload persistence and responsive clamping. Existing save/open and autosave checks now use the collapsed project settings. Manual screenshots checked at 1440×900, 390×844 and 320×520.
+
 ## Shape library expansion
 
 - **34 unit tests and 57 frozen-production browser checks passed**, with browser checks running on Chromium, Firefox and WebKit. `npm run build` passed; Vite still advises on the large lazy Three.js chunk.
