@@ -1,7 +1,8 @@
 import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, Box, Camera, Check, ChevronRight, Dices, Download, Focus, Grid3X3, Maximize2, Minimize2, FolderOpen, Menu, Redo2, Undo2, X } from 'lucide-react';
+import { ArrowDownToLine, Box, Camera, Check, Dices, Download, Focus, Grid3X3, Maximize2, Minimize2, FolderOpen, Menu, Redo2, Scan, Undo2, X } from 'lucide-react';
 import { PRESETS, PALETTES, PRINTERS, SHAPE_GROUPS, BASES, FIELD_TYPES, FOOTPRINTS, SILHOUETTES, colorIndex, dimensions, footprintDimensions, createDefaultProject, reassignColours, usePrinterPreset } from './engine/project';
 import StudyArt from './components/StudyArt.jsx';
+import SidebarResize from './components/SidebarResize.jsx';
 import { FORM_CONTROLS } from './engine/forms.js';
 import { readStencil } from './stencil.js';
 import { randomizeProject } from './engine/randomize.js';
@@ -34,11 +35,25 @@ export default function App() {
   const [cameraMode, setCameraMode] = useState('perspective');
   const [fitToken, setFitToken] = useState(0);
   const [maximized, setMaximized] = useState(false);
-  useEffect(()=>{if(!maximized)return;const exit=event=>{if(event.key==='Escape')setMaximized(false);};window.addEventListener('keydown',exit);return()=>window.removeEventListener('keydown',exit);},[maximized]);
   const [dialog, setDialog] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [importError, setImportError] = useState('');
-  const viewportRef = useRef(null), fileRef = useRef(null), closeRef = useRef(null), exportRef = useRef(null);
+  const viewportRef=useRef(null),fileRef=useRef(null),closeRef=useRef(null),exportRef=useRef(null);
+  const inspectRef=useRef(null);
+  const dismissSelection=useCallback(()=>{
+    setSelectedId(null);
+    inspectRef.current?.focus({preventScroll:true});
+  },[]);
+  useEffect(()=>{
+    if(dialog||mobile||(!selectedId&&!maximized))return;
+    const exit=event=>{
+      if(event.key!=='Escape'||event.defaultPrevented)return;
+      if(selectedId)dismissSelection();
+      else setMaximized(false);
+    };
+    window.addEventListener('keydown',exit);
+    return()=>window.removeEventListener('keydown',exit);
+  },[dialog,mobile,selectedId,maximized,dismissSelection]);
   useEffect(() => { if (!dialog) return; closeRef.current?.focus(); const onKey = e => { if (e.key === 'Escape') { setDialog(false); exportRef.current?.focus(); } if(e.key === 'Tab'){const items=[...document.querySelectorAll('.modal button:not(:disabled), .modal input')];const first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}} }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [dialog]);
   if (!project) return <div className="loading">Loading your studio…</div>;
   const selected = panel?.tiles?.find(tile => tile.id === selectedId) || null;
@@ -49,6 +64,7 @@ export default function App() {
   const inPlateBounds=partWidth<=project.print.bedX-2*project.print.margin&&partDepth<=project.print.bedY-2*project.print.margin&&deepest<=project.print.bedZ;
   const randomize=group=>{endEdit();replace(randomizeProject(project,group));if(group==='all'||group==='layout')setSelectedId(null);};
   const warnings = selected ? printWarnings(project, selected) : [];
+  const selectedColor=selected&&project.palette.colors[colorIndex(project,selected)];
   const exportWarnings = printWarnings(project, {height:deepest});
   const set = (group, key) => value => update(group, key, value);
   const slider = (group, key, label, min, max, step, unit) => <Slider key={key} label={label} value={project[group][key]} min={min} max={max} step={step} unit={unit} onChange={set(group, key)} beginEdit={beginEdit} endEdit={endEdit} />;
@@ -70,11 +86,10 @@ export default function App() {
   const loadStudy=preset=>{stencilRequest.current++;replace({...structuredClone(preset.project),palette:project.palette,print:project.print,view:project.view});setSelectedId(null);};
   return <div className="app-shell">
     <header className="topbar"><div className="brand"><div className="brand-mark"><Box size={20} strokeWidth={1.5}/></div><div><div className="brand-name">puragami<i>.</i></div><div className="brand-kicker">PLASTIC / ORIGAMI</div></div></div>
-      <div className="project-title"><span className="eyebrow">YOUR PROJECT</span><input aria-label="Project title" maxLength={80} value={project.title} onChange={e => update(null, 'title', e.target.value)} onFocus={beginEdit} onBlur={endEdit}/></div>
-      <div className="top-actions"><span className="save-status"><span className="status-dot"/>{saveState}</span><div className="divider"/><button type="button" className="icon-button" aria-label="Undo" title="Undo" onClick={undo} disabled={!canUndo}><Undo2 size={17}/></button><button type="button" className="icon-button" aria-label="Redo" title="Redo" onClick={redo} disabled={!canRedo}><Redo2 size={17}/></button><div className="divider"/><input ref={fileRef} className="sr-only" type="file" accept=".json,application/json" onChange={importFile} aria-label="Open project file"/><button type="button" className="text-button" onClick={() => fileRef.current?.click()}><FolderOpen size={16}/> <span>Open</span></button><button type="button" className="text-button" onClick={() => downloadProject(project)}><ArrowDownToLine size={16}/> <span>Save</span></button><button type="button" className="primary-button" ref={exportRef} onClick={() => setDialog(true)}><Download size={16}/> Export parts</button><button type="button" className="icon-button mobile-menu" aria-label="Open controls" onClick={() => setMobile(true)}><Menu size={20}/></button></div>
+      <div className="top-actions"><span className="save-status"><span className="status-dot"/>{saveState}</span><div className="divider"/><button type="button" className="icon-button" aria-label="Undo" title="Undo" onClick={undo} disabled={!canUndo}><Undo2 size={17}/></button><button type="button" className="icon-button" aria-label="Redo" title="Redo" onClick={redo} disabled={!canRedo}><Redo2 size={17}/></button><div className="divider"/><input ref={fileRef} className="sr-only" type="file" accept=".json,application/json" onChange={importFile} aria-label="Open project file"/><button type="button" className="text-button" aria-label="Open" onClick={() => fileRef.current?.click()}><FolderOpen size={16}/> <span>Open</span></button><button type="button" className="text-button" aria-label="Save" onClick={() => downloadProject(project)}><ArrowDownToLine size={16}/> <span>Save</span></button><button type="button" className="primary-button" ref={exportRef} onClick={() => setDialog(true)}><Download size={16}/> Export parts</button><button type="button" className="icon-button mobile-menu" aria-label="Open controls" onClick={() => setMobile(true)}><Menu size={20}/></button></div>
     </header>
     <div className="alerts">{recovery && <div role="alert" className="recovery-alert"><p>{recovery.message}</p>{recovery.hasOriginal && <button type="button" onClick={()=>{try{downloadBytes(JSON.stringify(recovery.raw,null,2),'relief-original-autosave.json','application/json');}catch{setImportError('The original record cannot be encoded as JSON. It remains preserved in local storage.');}}}>Download original autosave</button>}<button type="button" onClick={()=>{if(window.confirm('Replace the existing autosave with this current project? Download the original first if you need to keep it.'))resumeAutosave();}}>Replace saved autosave</button></div>}{validationError && <div role="alert">{validationError}<button type="button" aria-label="Dismiss validation error" onClick={clearValidation}><X size={15}/></button></div>}{importError && <div role="alert">{importError}<button type="button" aria-label="Dismiss import error" onClick={() => setImportError('')}><X size={15}/></button></div>}{error && <div role="alert">{error}<button type="button" onClick={retry}>Retry</button><button type="button" aria-label="Dismiss error" onClick={clearError}><X size={15}/></button></div>}</div>
-    <main className="workspace"><aside className={`sidebar ${mobile ? 'is-open' : ''}`} aria-label="Design controls"><div className="sidebar-title"><div><span className="eyebrow">MAKE IT YOURS</span><h1>Design your relief</h1><p>Shape, pattern and colour, all in your hands.</p><button type="button" className="random-design" onClick={()=>randomize('all')}><Dices size={16}/> Randomize design</button></div><button type="button" className="icon-button mobile-close" aria-label="Close controls" onClick={() => setMobile(false)}><X size={19}/></button></div>
+    <main className="workspace"><aside id="design-sidebar" className={`sidebar ${mobile ? 'is-open' : ''}`} aria-label="Design controls"><div className="sidebar-title"><div><span className="eyebrow">MAKE IT YOURS</span><h1>Design your relief</h1><p>Shape, pattern and colour, all in your hands.</p><button type="button" className="random-design" onClick={()=>randomize('all')}><Dices size={16}/> Randomize design</button></div><button type="button" className="icon-button mobile-close" aria-label="Close controls" onClick={() => setMobile(false)}><X size={19}/></button></div>
       <div className="preset-block">
         <div className="block-heading"><span>STUDY LIBRARY</span><span>{PRESETS.length} ORIGINAL STUDIES</span></div>
         <Select label="Study collection" value={collection} options={CATEGORIES} onChange={setCollection}/>
@@ -133,10 +148,55 @@ export default function App() {
         <p className="control-note">3MF uses the rectangular build volume. Check printer keep-outs and slicing settings in your slicer.</p>
       </Section>
       <Section number="06" title="Scene" onRandomize={()=>randomize('view')} defaultOpen={false} onReset={()=>replace({...project,view:createDefaultProject().view})}>{toggle('view','edges','Show edges')}{toggle('view','wireframe','Show triangle wires')}{slider('view','lightAngle','Light angle',0,360,1,'°')}<label className="background-control">Background <input type="color" value={project.view.background} onChange={e => update('view','background',e.target.value)}/></label></Section>
-    </aside>{mobile && <button type="button" className="mobile-scrim" aria-label="Dismiss controls backdrop" onClick={() => setMobile(false)}/>}
-    <div className="stage-column"><div className="stage-heading"><div><span className="eyebrow">YOUR CANVAS / LIVE PREVIEW</span><h2>A study in dimension<span>.</span></h2></div><div className="stage-status"><span className="status-dot"/>{error ? 'Preview paused' : busy ? 'Generating' : panel ? 'Preview ready' : 'Preparing preview'}</div></div><div className={`canvas ${maximized ? 'canvas-maximized' : ''}`}><Suspense fallback={<div className="graphics-fallback">Loading the 3D renderer…</div>}><Viewport ref={viewportRef} onReady={rendererReady} onUnavailable={rendererUnavailable} project={project} panel={panel} onSelect={tile => setSelectedId(tile?.id || null)} selectedId={selected?.id} cameraMode={cameraMode} fitToken={fitToken}/></Suspense>{panel&&size.count===0&&!busy&&<p className="empty-preview" role="status">No tiles match this silhouette. Load a stencil, invert it, or choose a different silhouette.</p>}<div className="canvas-label"><span>{cameraMode==='back'?'REAR ASSEMBLY GUIDE':'PURAGAMI STUDY'}</span><strong>{project.title}</strong>{panel?.simplified&&<span>SIMPLIFIED PREVIEW · EXPORTS USE FULL DETAIL</span>}</div><div className="canvas-tools" aria-label="Camera tools">{['perspective','front','back','side'].map(mode => <button type="button" key={mode} aria-pressed={cameraMode === mode} className={cameraMode === mode ? 'active' : ''} onClick={() => setCameraMode(mode)}>{cap(mode)}</button>)}<span/><button type="button" aria-label="Wireframe" title="Toggle triangle wires" aria-pressed={project.view.wireframe} className={project.view.wireframe?'active':''} onClick={()=>update('view','wireframe',!project.view.wireframe)}><Grid3X3 size={16}/></button><button type="button" aria-label={maximized?'Exit maximized preview':'Maximize preview'} title={maximized?'Exit maximized preview (Esc)':'Maximize preview'} onClick={()=>setMaximized(!maximized)}>{maximized?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button><button type="button" aria-label="Fit to view" title="Fit to view" onClick={() => setFitToken(n => n + 1)}><Focus size={16}/></button><button type="button" aria-label="Download PNG" title="Download PNG" disabled={!canCapture || !canExport || !size.count} onClick={() => viewportRef.current?.capture()}><Camera size={16}/></button></div><div className="canvas-hint">DRAG TO ORBIT <span>·</span> SCROLL TO ZOOM</div></div>
-    <div className="stage-bottom"><div className="stats"><div><span>ASSEMBLY</span><strong>{fmt(size.width)} × {fmt(size.height)} <small>mm</small></strong></div><div><span>MAX DEPTH</span><strong>{fmt(size.depth)} <small>mm</small></strong></div><div><span>PARTS</span><strong>{size.count.toLocaleString()}</strong></div></div><div className="bottom-note">Designed to be made <ChevronRight size={15}/></div></div>{size.count > 2500 && <p className="warning">This design exceeds the recommended 2,500 tile baseline. Preview and export may take longer.</p>}
-    <div className="inspector"><div><span className="eyebrow">PART INSPECTOR</span><h3>{selected ? selected.id : 'Explore the details'}</h3><p>{selected ? `Height ${fmt(selected.height)} mm · Row ${selected.row + 1}, column ${selected.column + 1} · ID ${String(selected.row+1).padStart(3,'0')}${String(selected.column+1).padStart(3,'0')}` : 'Select a tile on the canvas to inspect its print details.'}</p>{selected&&<p className="selected-colour"><span style={{background:project.palette.colors[colorIndex(project,selected)]}}/>{project.palette.colors[colorIndex(project,selected)]}</p>}{warnings.map((w,i) => <p className="warning" key={i}>{w}</p>)}{selected && warnings.length === 0 && <p className="all-clear"><Check size={14}/> No print warnings for this part</p>}</div><div className="inspector-actions"><button type="button" className="outline-button" disabled={!panel?.tiles?.length || !canExport} onClick={() => setSelectedId(panel.tiles[0].id)}>Inspect first tile</button><button type="button" className="outline-button" disabled={!selected || !!job || !canExport} onClick={() => selected && exportPart(selected.row, selected.column)}>Export selected STL</button></div></div>
+      <Section number="07" title="Project settings" defaultOpen={false}>
+        <label className="project-name-field">Project title
+          <input maxLength={80} value={project.title} onChange={event=>update(null,'title',event.target.value)} onFocus={beginEdit} onBlur={endEdit}/>
+        </label>
+      </Section>
+    </aside><SidebarResize/>{mobile && <button type="button" className="mobile-scrim" aria-label="Dismiss controls backdrop" onClick={() => setMobile(false)}/>}
+    <div className="stage-column">
+      <div className={`canvas ${maximized?'canvas-maximized':''}`}>
+        <Suspense fallback={<div className="graphics-fallback">Loading the 3D renderer…</div>}>
+          <Viewport ref={viewportRef} onReady={rendererReady} onUnavailable={rendererUnavailable} project={project} panel={panel} onSelect={tile=>setSelectedId(tile?.id??null)} selectedId={selected?.id} cameraMode={cameraMode} fitToken={fitToken}/>
+        </Suspense>
+        {panel&&size.count===0&&!busy&&<p className="empty-preview" role="status">No tiles match this silhouette. Load a stencil, invert it, or choose a different silhouette.</p>}
+
+        <div className="canvas-hud">
+          <div className="canvas-summary" aria-label="Design measurements">
+            <span title="Assembly dimensions">{fmt(size.width)} × {fmt(size.height)} mm</span>
+            <span title="Maximum depth">{fmt(size.depth)} mm deep</span>
+            <span title={size.count>2500?'Large previews and exports may take longer.':'Part count'}>{size.count.toLocaleString()} parts</span>
+          </div>
+          <div className="stage-status" role="status"><span className={`status-dot ${busy?'is-busy':''}`}/>{error?'Preview paused':busy?'Generating':panel?'Preview ready':'Preparing preview'}</div>
+        </div>
+        {(cameraMode==='back'||panel?.simplified)&&<div className="canvas-note">
+          {cameraMode==='back'&&<span>REAR ASSEMBLY GUIDE</span>}
+          {panel?.simplified&&<span>SIMPLIFIED PREVIEW · EXPORTS USE FULL DETAIL</span>}
+        </div>}
+
+        {selected&&<aside className="part-overlay" aria-label="Part inspector">
+          <div className="part-overlay-header">
+            <div><span className="eyebrow">SELECTED PART</span><h3>{selected.id}</h3></div>
+            <button type="button" className="icon-button" aria-label="Dismiss part inspector" title="Dismiss part inspector (Esc)" onClick={dismissSelection}><X size={16}/></button>
+          </div>
+          <p>{fmt(selected.height)} mm high · Row {selected.row+1}, column {selected.column+1}</p>
+          <p className="part-engraving">ID {String(selected.row+1).padStart(3,'0')}{String(selected.column+1).padStart(3,'0')}</p>
+          <p className="selected-colour"><span style={{background:selectedColor}}/>{selectedColor}</p>
+          {warnings.length?<ul className="part-warnings">{warnings.map(w=><li key={w}>{w}</li>)}</ul>:<p className="all-clear"><Check size={13}/> No print warnings</p>}
+          <button type="button" className="outline-button" disabled={!!job||!canExport} onClick={()=>exportPart(selected.row,selected.column)}><Download size={14}/> Export selected STL</button>
+        </aside>}
+
+        <div className="canvas-tools" aria-label="Camera tools">
+          {['perspective','front','back','side'].map(mode=><button type="button" key={mode} aria-pressed={cameraMode===mode} className={cameraMode===mode?'active':''} onClick={()=>setCameraMode(mode)}>{cap(mode)}</button>)}
+          <span/>
+          <button type="button" aria-label="Wireframe" title="Toggle triangle wires" aria-pressed={project.view.wireframe} className={project.view.wireframe?'active':''} onClick={()=>update('view','wireframe',!project.view.wireframe)}><Grid3X3 size={16}/></button>
+          <button type="button" ref={inspectRef} aria-label="Inspect first tile" title="Inspect first tile" disabled={!panel?.tiles.length||!canExport} onClick={()=>setSelectedId(panel.tiles[0].id)}><Scan size={16}/></button>
+          <button type="button" aria-label={maximized?'Exit maximized preview':'Maximize preview'} title={maximized?'Exit maximized preview':'Maximize preview'} onClick={()=>setMaximized(!maximized)}>{maximized?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
+          <button type="button" aria-label="Fit to view" title="Fit to view" onClick={()=>setFitToken(n=>n+1)}><Focus size={16}/></button>
+          <button type="button" aria-label="Download PNG" title="Download PNG" disabled={!canCapture||!canExport||!size.count} onClick={()=>viewportRef.current?.capture()}><Camera size={16}/></button>
+        </div>
+        <div className="canvas-hint">DRAG TO ORBIT <span>·</span> SCROLL TO ZOOM</div>
+      </div>
     </div></main>
     {dialog && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeDialog();}}><div className="modal" role="dialog" aria-modal="true" aria-label="Export parts">
       <button type="button" ref={closeRef} className="icon-button modal-close" aria-label="Close export dialog" onClick={closeDialog}><X size={19}/></button>

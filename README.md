@@ -8,7 +8,8 @@ Puragami (plastic + origami) is a JavaScript-only browser app for designing para
 - Explore 26 original studies grouped into Polygons, Peaks, Folds, Radial, Organic and Modular. Nine patterns include angular folds, spiral and crater fields, ripples and repeating mosaic. Randomize a category or the whole design, and undo any result.
 - Shape the panel with an oval, diamond, archipelago or local image stencil. Hidden cells never become print parts, and remaining tile IDs do not change.
 - Tile colours stay assigned during geometry and pattern edits. Use **Reassign from current design** to update the mapping deliberately, or randomize the palette separately.
-- Inspect your tiles in a full-height desktop viewport, maximize it, switch to the numbered rear guide, or turn on triangle wires. Print-fit advisories appear in the inspector.
+- Click a tile to inspect its dimensions, print warnings and STL export in a canvas overlay. The camera toolbar also has an **Inspect first tile** shortcut. Maximize the canvas, switch to the numbered rear guide, or turn on triangle wires.
+- On desktop, drag the divider to resize the independently scrolling design controls. When the divider has focus, use the arrow keys; double-click resets it. Rename the design in **Project settings** at the bottom of the sidebar.
 - Undo/redo, save/open project JSON, and download PNGs, STL parts, or packed 3MF plates.
 - Browser-local autosave keeps one active project. If a saved record is invalid, the app reports recovery rather than silently treating it as valid. Save a JSON backup for portability.
 

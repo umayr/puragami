@@ -7,6 +7,10 @@ const openSection = async (page, title) => {
   const summary = page.locator('summary').filter({ hasText: title });
   if ((await summary.locator('..').getAttribute('open')) === null) await summary.click();
 };
+const projectTitle=async page=>{
+  await openSection(page,'Project settings');
+  return page.getByLabel('Project title');
+};
 const setNumber = async (page, label, value) => {
   const input = page.getByRole('spinbutton', { name: `${label} value` });
   await input.fill(String(value));
@@ -52,14 +56,14 @@ test('canvas, dimensions, shape, pattern, palette and edit history work', async 
 });
 
 test('save JSON, local autosave, reload and validated reimport', async ({ page }) => {
-  await page.getByLabel('Project title').fill('E2E study');
+  await (await projectTitle(page)).fill('E2E study');
   const save = await downloaded(page, () => page.getByRole('button', { name: 'Save' }).click());
   expect(save.name).toContain('.puragami.json');
   expect(JSON.parse(save.bytes.toString()).title).toBe('E2E study');
   await expect(page.getByText('Saved locally')).toBeVisible({ timeout: 10000 });
   await page.reload();
   await ready(page);
-  await expect(page.getByLabel('Project title')).toHaveValue('E2E study');
+  await expect(await projectTitle(page)).toHaveValue('E2E study');
   await page.locator('input[aria-label="Open project file"]').setInputFiles({ name: 'valid.json', mimeType: 'application/json', buffer: save.bytes });
   await expect(page.getByLabel('Project title')).toHaveValue('E2E study');
   await page.locator('input[aria-label="Open project file"]').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{') });
@@ -69,8 +73,11 @@ test('save JSON, local autosave, reload and validated reimport', async ({ page }
 });
 
 test('selected part exports binary STL', async ({ page }) => {
+  const inspector=page.getByRole('complementary',{name:'Part inspector'});
+  await expect(inspector).toHaveCount(0);
   await page.getByRole('button', { name: 'Inspect first tile' }).click();
-  await expect(page.getByRole('heading', {name:'R01-C01',exact:true})).toBeVisible();
+  await expect(inspector.getByRole('heading', {name:'R01-C01',exact:true})).toBeVisible();
+  await expect(inspector).toBeInViewport();
   const result = await downloaded(page, () => page.getByRole('button', { name: 'Export selected STL' }).click());
   expect(result.name).toMatch(/\.stl$/i);
   expect(result.bytes.length).toBeGreaterThan(84);
@@ -120,7 +127,12 @@ test('mobile controls open, edit, and close without horizontal overflow', async 
   await setNumber(page, 'Rows', 8);
   await page.getByRole('button', { name: 'Close controls', exact:true }).click();
   await expect(page.getByRole('button', { name: 'Open controls' })).toBeVisible();
+  await expect(page.getByRole('separator',{name:'Resize design sidebar'})).toBeHidden();
+  await expect(page.getByRole('button',{name:'Inspect first tile',exact:true})).toBeInViewport();
+  await page.getByRole('button',{name:'Inspect first tile',exact:true}).click();
+  await expect(page.getByRole('complementary',{name:'Part inspector'})).toBeInViewport();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await page.evaluate(()=>document.documentElement.scrollHeight)).toBeLessThanOrEqual(844);
 });
 
 test('local storage failure preserves editing and JSON download', async ({page}) => {
@@ -149,7 +161,7 @@ test('unsupported autosave is preserved until explicit recovery', async ({page})
   });
   await page.reload();await ready(page);
   await expect(page.getByText('Autosave needs recovery',{exact:true})).toBeVisible();
-  await page.getByLabel('Project title').fill('New working copy');
+  await (await projectTitle(page)).fill('New working copy');
   await expect(page.getByText('Autosave needs recovery',{exact:true})).toBeVisible();
   const original=await downloaded(page,()=>page.getByRole('button',{name:'Download original autosave'}).click());
   expect(JSON.parse(original.bytes.toString()).schemaVersion).toBe(99);
@@ -166,12 +178,12 @@ test('delayed autosave opens cannot overwrite the newest document', async ({page
       set(target,key,value){if(key==='onsuccess'&&delay){target[key]=event=>setTimeout(()=>{value(event);window.__delayedOpenDone=true;},delay);}else target[key]=value;return true;}
     });};
   });
-  await page.getByLabel('Project title').fill('Older write');await page.getByRole('button',{name:'Fit to view'}).click();
+  await (await projectTitle(page)).fill('Older write');await page.getByRole('button',{name:'Fit to view'}).click();
   await page.waitForFunction(()=>window.__saveOpens>=1);
   await page.getByLabel('Project title').fill('Newest write');await page.getByRole('button',{name:'Fit to view'}).click();
   await page.waitForFunction(()=>window.__delayedOpenDone);
   await expect(page.getByText('Saved locally',{exact:true})).toBeVisible();
-  await page.reload();await ready(page);await expect(page.getByLabel('Project title')).toHaveValue('Newest write');
+  await page.reload();await ready(page);await expect(await projectTitle(page)).toHaveValue('Newest write');
 });
 
 test('falsy invalid autosaves are preserved rather than overwritten', async ({page}) => {
@@ -217,7 +229,7 @@ test('new shapes and rotation preserve appearance colours; randomizers undo', as
   await expect(page.getByLabel('Cup depth value')).toBeVisible();
   await page.getByRole('button',{name:'Randomize pattern',exact:true}).click();await ready(page);
   await expect(page.locator('.selected-colour')).toHaveText(rgb);
-  const before=await page.getByLabel('Project title').inputValue();
+  const before=await (await projectTitle(page)).inputValue();
   await page.getByRole('button',{name:'Randomize design',exact:true}).click();
   await expect(page.getByLabel('Project title')).not.toHaveValue(before);
   await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.getByLabel('Project title')).toHaveValue(before);
@@ -273,6 +285,41 @@ test('a local image stencil drives sparse plate and rear map exports',async({pag
   expect(m.parts.map(t=>t.id)).toEqual(['R01-C03','R01-C04','R02-C03','R02-C04']);
   expect(strFromU8(zip['assembly-rear.svg'])).toContain('R02-C04');
   expect(strFromU8(zip['assembly-rear.svg'])).not.toContain('R01-C01');
+});
+
+test('tile picking opens a dismissible inspector without scrolling the workspace',async({page})=>{
+  await page.setViewportSize({width:1280,height:760});
+  for(const heading of ['YOUR CANVAS / LIVE PREVIEW','A study in dimension.','YOUR PROJECT'])await expect(page.getByText(heading,{exact:true})).toHaveCount(0);
+  await expect(page.getByLabel('Project title')).toBeHidden();
+  await setNumber(page,'Rows',1);await setNumber(page,'Columns',1);await ready(page);
+  await page.getByRole('button',{name:'Front',exact:true}).click();
+  const canvas=page.locator('canvas');const bounds=await canvas.boundingBox();
+  await page.mouse.click(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+  const inspector=page.getByRole('complementary',{name:'Part inspector'});
+  await expect(inspector.getByRole('heading',{name:'R01-C01',exact:true})).toBeVisible();
+  await expect(inspector.getByRole('button',{name:'Export selected STL'})).toBeInViewport();
+  await page.getByRole('button',{name:'Maximize preview',exact:true}).click();
+  await expect(inspector).toBeInViewport();
+  await page.keyboard.press('Escape');await expect(inspector).toHaveCount(0);
+  await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'Maximize preview',exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>({scroll:document.documentElement.scrollHeight,y:window.scrollY}))).toEqual({scroll:760,y:0});
+});
+
+test('sidebar responds to drag and keyboard and restores saved width after reload',async({page})=>{
+  const handle=page.getByRole('separator',{name:'Resize design sidebar'});
+  const sidebar=page.getByRole('complementary',{name:'Design controls'});
+  const width=async()=>Math.round((await sidebar.boundingBox()).width);
+  await expect.poll(width).toBe(340);
+  const bounds=await handle.boundingBox();const x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2;
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+112,y,{steps:8});await page.mouse.up();
+  await expect.poll(width).toBe(452);
+  await handle.focus();await page.keyboard.press('ArrowRight');await expect.poll(width).toBe(468);
+  await page.reload();await ready(page);await expect.poll(width).toBe(468);
+  await page.setViewportSize({width:850,height:760});await expect.poll(width).toBe(430);
+  await page.setViewportSize({width:1440,height:1000});await expect.poll(width).toBe(468);
+  await handle.focus();await page.keyboard.press('Home');await expect(handle).toHaveAttribute('aria-valuenow','240');
+  await page.keyboard.press('End');await expect(handle).toHaveAttribute('aria-valuenow','560');
+  await handle.dblclick();await expect.poll(width).toBe(340);
 });
 
 test('camera orbit and front view change the rendered image', async ({page}) => {
