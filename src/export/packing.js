@@ -21,11 +21,11 @@ export function packPlates(print,parts,{group='color',heightBand=10,reserve=0}={
   }
   const result=[];
   for(const [key,bucket] of groups){
-    let plate=null,x=margin,y=margin,rowDepth=0,colors;
+    let plate=null,x=margin,y=margin,rowDepth=0,nextClearY=Infinity,colors;
     const begin=()=>{
       const tag=group==='color'?`colour${key+1}`:group==='row'?`row${String(key+1).padStart(2,'0')}`:group==='height'?`height${key*heightBand}-${(key+1)*heightBand}`:'mixed';
       const label=group==='color'?`Colour ${key+1}`:group==='row'?`Row ${key+1}`:group==='height'?`${key*heightBand}–${(key+1)*heightBand} mm`:'Mixed colours';
-      colors=new Set();plate={index:result.length+1,group,key,tag,label,paletteIndex:group==='color'?key:null,paletteIndices:[],parts:[]};result.push(plate);x=y=margin;rowDepth=0;
+      colors=new Set();plate={index:result.length+1,group,key,tag,label,paletteIndex:group==='color'?key:null,paletteIndices:[],parts:[]};result.push(plate);x=y=margin;rowDepth=0;nextClearY=Infinity;
     };
     for(const part of bucket){
       const [w,d]=part.dimensions;if(!plate)begin();
@@ -34,9 +34,14 @@ export function packPlates(print,parts,{group='color',heightBand=10,reserve=0}={
           if(!plate.parts.length)throw Error(`No usable area on the plate fits ${part.id}. Reduce margin, reserve or part size.`);
           begin();continue;
         }
-        if(x+w>right){x=margin;y+=Math.max(rowDepth,d)+spacing;rowDepth=0;continue;}
+        if(x+w>right){
+          // If no part was placed, try the first height where a blocking
+          // keep-out ends instead of skipping a whole part-height of bed.
+          y=rowDepth>0?y+rowDepth+spacing:Math.min(y+d+spacing,nextClearY);
+          x=margin;rowDepth=0;nextClearY=Infinity;continue;
+        }
         const hit=obstacles.find(o=>x<o.right&&x+w>o.left&&y<o.top&&y+d>o.bottom);
-        if(hit){x=hit.right;continue;}
+        if(hit){nextClearY=Math.min(nextClearY,hit.top);x=hit.right;continue;}
         plate.parts.push({id:part.id,x,y});
         if(!colors.has(part.paletteIndex)){colors.add(part.paletteIndex);plate.paletteIndices.push(part.paletteIndex);}
         x+=w+spacing;rowDepth=Math.max(rowDepth,d);break;
