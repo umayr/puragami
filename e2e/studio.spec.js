@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
+import { createDefaultProject, reassignColours } from '../src/engine/project.js';
 
 const ready = page => expect(page.getByText('Preview ready')).toBeVisible({ timeout: 30000 });
 const openSection = async (page, title) => {
@@ -320,6 +321,32 @@ test('sidebar responds to drag and keyboard and restores saved width after reloa
   await handle.focus();await page.keyboard.press('Home');await expect(handle).toHaveAttribute('aria-valuenow','240');
   await page.keyboard.press('End');await expect(handle).toHaveAttribute('aria-valuenow','560');
   await handle.dblclick();await expect.poll(width).toBe(340);
+});
+
+test('optional native mixed plates use template filaments and download individually',async({page})=>{
+  const source=createDefaultProject();Object.assign(source.layout,{rows:2,columns:2});source.palette.colors=['#b06040','#008abd'];
+  await page.getByLabel('Open project file',{exact:true}).setInputFiles({name:'mixed.puragami.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(reassignColours(source,'position')))});
+  await expect(page.getByText('4 parts',{exact:true})).toBeVisible();await ready(page);
+  await page.getByRole('button',{name:'Export parts',exact:true}).click();
+  const format=page.getByLabel('Plate format',{exact:true});await expect(format).toHaveValue('portable');
+  await page.getByLabel('Group plates',{exact:true}).selectOption('row');
+  await expect(page.getByRole('img',{name:'Packed plate 1, 2 parts',exact:true})).toBeVisible();
+  await format.selectOption('bambu');await expect(page.getByRole('button',{name:'Download this plate',exact:true})).toBeDisabled();
+  const template=zipSync({'Metadata/project_settings.config':strToU8(JSON.stringify({printer_settings_id:'A1 mini E2E',printable_area:['0x0','180x0','180x180','0x180'],printable_height:180,nozzle_diameter:['0.4'],filament_settings_id:['Terra PLA','Blue PLA']})), 'Metadata/model_settings.config':strToU8('<config/>')});
+  const input=page.getByLabel('Load native template',{exact:true});
+  await input.setInputFiles({name:'wrong.3mf',mimeType:'model/3mf',buffer:Buffer.from(zipSync({'3D/3dmodel.model':strToU8('<model/>')}))});
+  await expect(page.getByRole('alert')).toContainText('not a Bambu Studio project');
+  await input.setInputFiles({name:'a1-mini.3mf',mimeType:'model/3mf',buffer:Buffer.from(template)});
+  await expect(page.getByText(/A1 mini E2E.*2 configured filament slots/)).toBeVisible();
+  await page.getByLabel('Group plates',{exact:true}).selectOption('mixed');
+  await expect(page.getByRole('button',{name:'Download this plate',exact:true})).toBeDisabled();
+  await page.getByLabel('Filament slot for colour 1',{exact:true}).selectOption('2');
+  await page.getByLabel('Filament slot for colour 2',{exact:true}).selectOption('1');
+  await expect(page.getByRole('img',{name:'Packed plate 1, 4 parts',exact:true})).toBeVisible();
+  const artifact=await downloaded(page,()=>page.getByRole('button',{name:'Download this plate',exact:true}).click());
+  expect(artifact.name).toMatch(/plate-001-mixed-bambu\.3mf$/);
+  const pkg=unzipSync(artifact.bytes);expect(strFromU8(pkg['Metadata/model_settings.config'])).toMatch(/key="extruder" value="2"/);
+  expect(strFromU8(pkg['Metadata/project_settings.config'])).toContain('A1 mini E2E');
 });
 
 test('camera orbit and front view change the rendered image', async ({page}) => {

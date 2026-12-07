@@ -15,6 +15,9 @@ export const PRINTERS = [
   {id:'a1-mini', name:'Bambu Lab A1 mini', bedX:180, bedY:180, bedZ:180},
   {id:'a1', name:'Bambu Lab A1', bedX:256, bedY:256, bedZ:256},
   {id:'p1s', name:'Bambu Lab P1S', bedX:256, bedY:256, bedZ:256},
+  {id:'prusa-mini', name:'Original Prusa MINI+', bedX:180, bedY:180, bedZ:180},
+  {id:'prusa-mk4s', name:'Original Prusa MK4S', bedX:250, bedY:210, bedZ:220},
+  {id:'prusa-core-one', name:'Prusa CORE One', bedX:250, bedY:220, bedZ:270},
 ];
 export const SHAPE_GROUPS=[['Polygons',[['taper','Tapered block'],['twist','Twisted polygon']]],['Peaks',[['peak','Faceted peak'],['cone','Rounded cone'],['coral','Coral cup']]],['Folds',[['ridge','Ridge'],['fold','Pleated fold']]],['Radial',[['bowl','Crater bowl'],['helix','Helical ramp'],['dome','Dome']]],['Organic',[['leaf','Veined leaf'],['mushroom','Mushroom'],['moss','Moss cushion'],['ripple','Water ripples']]]];
 export const SHAPES=SHAPE_GROUPS.flatMap(([,forms])=>forms);

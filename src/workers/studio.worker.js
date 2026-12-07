@@ -22,7 +22,9 @@ self.onmessage=async({data})=>{
       let bytes,filename,mime;
       if(data.kind==='package'||data.kind==='plates'){
         const packed=data.kind==='plates';
-        bytes=await buildPackage(data.project,{packed,onProgress:progress=>self.postMessage({type:'progress',id:data.id,progress})});filename=`${data.filename}-${packed?'printer-plates':'parts'}.zip`;mime='application/zip';
+        const output=await buildPackage(data.project,{...data.options,packed,onProgress:progress=>self.postMessage({type:'progress',id:data.id,progress})});
+        if(packed&&data.options?.plateIndex!==undefined){bytes=output.bytes;filename=`${data.filename}-${output.name}`;mime='model/3mf';}
+        else{const suffix=packed&&data.options?.format&&data.options.format!=='portable'?`-${data.options.format}`:'';bytes=output;filename=`${data.filename}-${packed?'printer-plates':'parts'}${suffix}.zip`;mime='application/zip';}
       }else{bytes=tileSTL(data.project,data.row,data.column);filename=`R${String(data.row+1).padStart(2,'0')}-C${String(data.column+1).padStart(2,'0')}.stl`;mime='model/stl';}
       self.postMessage({type:'download',id:data.id,bytes,filename,mime},[bytes.buffer]);
     }

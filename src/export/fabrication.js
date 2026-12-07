@@ -5,7 +5,9 @@ import { colorIndex, dimensions, footprintDimensions, PRINTERS, validateProject 
 import { activeCells, footprintRing, includesCell } from '../engine/layout.js';
 import { generateTile, tilePlacement, validateMesh } from '../engine/geometry.js';
 import { engraveBack } from './engraving.js';
-import { packPlates, encodePlate } from './plates.js';
+import { encodePlate } from './plates.js';
+import { packPlates, validateFilaments } from './packing.js';
+import { readNativeTemplate } from './nativeTemplate.js';
 
 function forPrinting(project,row,column){
   const tile=generateTile(project,row,column,true),mark=engraveBack(tile,project);
@@ -41,13 +43,20 @@ export function assemblySVG(project,tiles,{rear=false}={}) {
 const limit=128*1024*1024;
 function checkAbort(signal){if(signal?.aborted)throw new DOMException('Export cancelled','AbortError');}
 const yieldOnce=()=>new Promise(resolve=>setTimeout(resolve,0));
-export async function buildPackage(project,{onProgress=()=>{},signal,packed=false}={}) {
+export async function buildPackage(project,{onProgress=()=>{},signal,packed=false,format='portable',group='color',heightBand=10,reserve=0,filaments={},templateBytes,plateIndex}={}) {
+  if(!['portable','bambu','prusa'].includes(format))throw Error('Unknown plate format.');
   const p=validateProject(project),cells=activeCells(p.layout),count=cells.length,[w,d]=footprintDimensions(p.layout),{columns}=p.layout;
+  const template=packed&&format!=='portable'?readNativeTemplate(templateBytes,format):null;
+  const print=template?{...p.print,...template.bed,nozzle:template.nozzle}:p.print;
+  // Project files retain the original UI print settings; native engraving uses
+  // the actual template nozzle and reports that setting in the manifest.
+  const printProject=template?{...p,print}:p;
+  const grouping={group,heightBand,reserve};
   if(!count)throw Error('No tiles match the current silhouette.');
   const bodyTriangles=generateTile(p,0,0,true).positions.length/9;
-  const possibleMark=p.print.engrave&&w>=20&&p.print.nozzle<=.6&&p.shape.baseThickness>=1.35;
+  const possibleMark=print.engrave&&w>=20&&print.nozzle<=.6&&p.shape.baseThickness>=1.35;
   const upperTriangleLimit=bodyTriangles+(possibleMark?570:0);
-  if(count*(84+50*upperTriangleLimit+5600)>limit)throw Error('This design exceeds the export memory budget. Reduce the number of tiles or turn off engraving.');
+  if(plateIndex===undefined&&count*(84+50*upperTriangleLimit+5600)>limit)throw Error('This design exceeds the export memory budget. Reduce the number of tiles or turn off engraving.');
   checkAbort(signal);onProgress(0);
   const files={},parts=[],plates=[];
   const metadata=(tile)=>{
@@ -64,30 +73,48 @@ export async function buildPackage(project,{onProgress=()=>{},signal,packed=fals
     if((i+1)%32===0){onProgress((i+1)/count*(packed?.15:.85));await yieldOnce();}
   }
   if(packed){
-    const placements=packPlates(p.print,parts),byId=new Map(parts.map(part=>[part.id,part]));
-    let processed=0;
-    for(const plate of placements){
-      const filename=`plates/plate-${String(plate.index).padStart(3,'0')}-colour${plate.paletteIndex+1}.3mf`;
+    const slots=validateFilaments(parts,template,filaments,group),placements=packPlates(print,parts,grouping),byId=new Map(parts.map(part=>[part.id,part]));
+    const makePlate=async(plate,onPart)=>{
+      const name=`plate-${String(plate.index).padStart(3,'0')}-${plate.tag}${template?`-${template.vendor}`:''}.3mf`;
+      const filename=`plates/${name}`;
       const meshes=new Map();let triangles=0;
       for(const entry of plate.parts){
-        checkAbort(signal);const part=byId.get(entry.id),tile=forPrinting(p,part.row,part.column);
+        checkAbort(signal);const part=byId.get(entry.id),tile=forPrinting(printProject,part.row,part.column);
         triangles+=tile.positions.length/9;
         if(triangles>280000)throw Error('A plate has too many triangles to encode at once. Increase spacing or turn off engraving.');
-        meshes.set(tile.id,tile);part.mark=tile.mark;part.plate=plate.index;part.filename=filename;part.printOrigin=[entry.x,entry.y,0];
-        if(++processed%32===0){onProgress(.15+processed/count*.7);await yieldOnce();}
+        meshes.set(tile.id,{...tile,paletteIndex:part.paletteIndex});
+        part.mark=tile.mark;part.plate=plate.index;part.filename=filename;part.printOrigin=[entry.x+(print.originX??0),entry.y+(print.originY??0),0];
+        if(template)part.filamentSlot=slots[part.paletteIndex];
+        if(onPart())await yieldOnce();
       }
-      checkAbort(signal);files[filename]=encodePlate(plate,meshes,`${p.title} — plate ${plate.index}`);
-      plates.push({filename,number:plate.index,paletteIndex:plate.paletteIndex,color:p.palette.colors[plate.paletteIndex],parts:plate.parts});await yieldOnce();
+      checkAbort(signal);
+      const output=encodePlate(plate,meshes,`${p.title} — plate ${plate.index}`,{template,slots});
+      if(output.byteLength>limit)throw Error('Plate exceeds 128 MiB.');
+      return {name,filename,output};
+    };
+    if(plateIndex!==undefined){
+      const plate=placements.find(item=>item.index===plateIndex);
+      if(!plate)throw Error('That plate is no longer in the current layout.');
+      let processed=0;
+      const {name,output}=await makePlate(plate,()=>{onProgress(.15+(++processed/plate.parts.length)*.8);return processed%32===0;});
+      onProgress(1);return {name,bytes:output};
+    }
+    let processed=0,archiveBytes=0;
+    for(const plate of placements){
+      const {filename,output}=await makePlate(plate,()=>{if(++processed%32!==0)return false;onProgress(.15+processed/count*.7);return true;});
+      archiveBytes+=output.byteLength;if(archiveBytes>limit)throw Error('Packed plates exceed the export memory budget. Try downloading individual plates.');
+      files[filename]=output;
+      plates.push({filename,number:plate.index,group:plate.group,label:plate.label,paletteIndex:plate.paletteIndex,color:plate.paletteIndex===null?null:p.palette.colors[plate.paletteIndex],paletteIndices:plate.paletteIndices,parts:plate.parts});await yieldOnce();
     }
   }
   checkAbort(signal);
-  const printer=PRINTERS.find(item=>item.id===p.print.preset)?.name??'Custom';
+  const printer=template?.printer??PRINTERS.find(item=>item.id===p.print.preset)?.name??'Custom';
   const unmarked=parts.filter(part=>!part.mark.marked).length;
   files['project.json']=strToU8(JSON.stringify(p,null,2));
-  files['manifest.json']=strToU8(JSON.stringify({units:'mm',view:'front (+Z)',projectVersion:p.schemaVersion,generatorVersion:p.generatorVersion,printer:{...p.print,name:printer},unmarked,parts,...(packed?{plates}:{})}));
+  files['manifest.json']=strToU8(JSON.stringify({units:'mm',view:'front (+Z)',projectVersion:p.schemaVersion,generatorVersion:p.generatorVersion,printer:{...print,name:printer},unmarked,parts,...(packed?{plates,format,grouping}:{})}));
   files['assembly.svg']=strToU8(assemblySVG(p,parts));
   files['assembly-rear.svg']=strToU8(assemblySVG(p,parts,{rear:true}));
-  files['README.txt']=strToU8(`PURAGAMI — ${p.title}\n\nMillimetres throughout. Keep part IDs through printing and assembly. Recessed six-digit marks, when enabled and feasible, encode row then column (e.g. 001002 = R01-C02). The arrow points to local +Y. Match each mark and arrow to assembly-rear.svg with the back facing you and top up, or use assembly.svg for the front. ${unmarked} part(s) are unmarked; label them as they come off the plate using filenames/manifest and placement coordinates. Marks are not tested on physical hardware.\n\n${packed?`Packed generic 3MF geometry for ${printer} (${p.print.bedX} × ${p.print.bedY} × ${p.print.bedZ} mm). Open each 3MF as geometry in your slicer, select your real printer/profile and corresponding filament colour from the manifest, and verify plate origin, keep-outs, brims, support and clearances before slicing. No vendor settings or G-code are included.`:'STL has no unit or colour fields. Import in mm. Colour assignments and local-to-assembly transforms are in the manifest.'}\n`);
+  files['README.txt']=strToU8(`PURAGAMI — ${p.title}\n\nMillimetres throughout. Keep part IDs through printing and assembly. Recessed six-digit marks, when enabled and feasible, encode row then column (e.g. 001002 = R01-C02). The arrow points to local +Y. Match each mark and arrow to assembly-rear.svg with the back facing you and top up, or use assembly.svg for the front. ${unmarked} part(s) are unmarked; label them as they come off the plate using filenames/manifest and placement coordinates. Marks are not tested on physical hardware.\n\n${packed?`${template?'Native '+(template.vendor==='bambu'?'Bambu Studio':'PrusaSlicer')+' project':'Portable geometry-only 3MF'} for ${printer} (${print.bedX} × ${print.bedY} × ${print.bedZ} mm). ${template?'Each plate uses the supplied template settings. Confirm the configured filament slots against the actual spools before slicing.':'Open as geometry and assign the printer, profile and colours from the manifest yourself.'} Check keep-outs, purge/wipe-tower placement, brims, support and clearances in your slicer. No sliced toolpaths included.`:'STL has no unit or colour fields. Import in mm. Colour assignments and local-to-assembly transforms are in the manifest.'}\n`);
   onProgress(.95);await yieldOnce();checkAbort(signal);
   const output=zipSync(files,{level:1});
   if(output.byteLength>limit)throw Error('Package exceeds 128 MiB.');

@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, Box, Camera, Check, Dices, Download, Focus, Grid3X3, Maximize2, Minimize2, FolderOpen, Menu, Redo2, Scan, Undo2, X } from 'lucide-react';
-import { PRESETS, PALETTES, PRINTERS, SHAPE_GROUPS, BASES, FIELD_TYPES, FOOTPRINTS, SILHOUETTES, colorIndex, dimensions, footprintDimensions, createDefaultProject, reassignColours, usePrinterPreset } from './engine/project';
+import { PRESETS, PALETTES, PRINTERS, SHAPE_GROUPS, BASES, FIELD_TYPES, FOOTPRINTS, SILHOUETTES, colorIndex, dimensions, createDefaultProject, reassignColours, usePrinterPreset } from './engine/project';
 import StudyArt from './components/StudyArt.jsx';
 import SidebarResize from './components/SidebarResize.jsx';
 import { FORM_CONTROLS } from './engine/forms.js';
@@ -9,6 +9,7 @@ import { randomizeProject } from './engine/randomize.js';
 import { printWarnings } from './engine/geometry';
 import { useProject, useStudioWorker, downloadProject, downloadBytes, openProjectFile } from './studio';
 const Viewport = lazy(() => import('./Viewport.jsx'));
+const PlateExport = lazy(() => import('./components/PlateExport.jsx'));
 import { Section, Slider, Select, Toggle } from './components/Controls';
 import './styles.css';
 
@@ -54,14 +55,12 @@ export default function App() {
     window.addEventListener('keydown',exit);
     return()=>window.removeEventListener('keydown',exit);
   },[dialog,mobile,selectedId,maximized,dismissSelection]);
-  useEffect(() => { if (!dialog) return; closeRef.current?.focus(); const onKey = e => { if (e.key === 'Escape') { setDialog(false); exportRef.current?.focus(); } if(e.key === 'Tab'){const items=[...document.querySelectorAll('.modal button:not(:disabled), .modal input')];const first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}} }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [dialog]);
+  useEffect(() => { if (!dialog) return; closeRef.current?.focus(); const onKey = e => { if (e.key === 'Escape') { setDialog(false); exportRef.current?.focus(); } if(e.key === 'Tab'){const items=[...document.querySelectorAll('.modal button:not(:disabled), .modal input:not(:disabled), .modal select:not(:disabled)' )];const first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}} }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [dialog]);
   if (!project) return <div className="loading">Loading your studio…</div>;
   const selected = panel?.tiles?.find(tile => tile.id === selectedId) || null;
   const size = dimensions(project);
   const printer = PRINTERS.find(p=>p.id===project.print.preset)?.name??'Custom';
-  const [partWidth,partDepth] = footprintDimensions(project.layout);
   const deepest=panel?.tiles.reduce((max,tile)=>Math.max(max,tile.height),0)??project.shape.maxHeight;
-  const inPlateBounds=partWidth<=project.print.bedX-2*project.print.margin&&partDepth<=project.print.bedY-2*project.print.margin&&deepest<=project.print.bedZ;
   const randomize=group=>{endEdit();replace(randomizeProject(project,group));if(group==='all'||group==='layout')setSelectedId(null);};
   const warnings = selected ? printWarnings(project, selected) : [];
   const selectedColor=selected&&project.palette.colors[colorIndex(project,selected)];
@@ -145,7 +144,7 @@ export default function App() {
         {slider('print','margin','Plate margin',0,50,.5,'mm')}{slider('print','spacing','Part spacing',.5,30,.5,'mm')}
         {slider('print','minFeature','Minimum feature',.1,5,.1,'mm')}{slider('print','nozzle','Nozzle diameter',.2,1.2,.05,'mm')}
         {toggle('print','engrave','Engrave rear IDs')}
-        <p className="control-note">3MF uses the rectangular build volume. Check printer keep-outs and slicing settings in your slicer.</p>
+        <p className="control-note">Portable 3MF uses these build dimensions. A native export instead uses the loaded slicer template’s bed and nozzle settings.</p>
       </Section>
       <Section number="06" title="Scene" onRandomize={()=>randomize('view')} defaultOpen={false} onReset={()=>replace({...project,view:createDefaultProject().view})}>{toggle('view','edges','Show edges')}{toggle('view','wireframe','Show triangle wires')}{slider('view','lightAngle','Light angle',0,360,1,'°')}<label className="background-control">Background <input type="color" value={project.view.background} onChange={e => update('view','background',e.target.value)}/></label></Section>
       <Section number="07" title="Project settings" defaultOpen={false}>
@@ -202,12 +201,13 @@ export default function App() {
       <button type="button" ref={closeRef} className="icon-button modal-close" aria-label="Close export dialog" onClick={closeDialog}><X size={19}/></button>
       <span className="eyebrow">READY TO MAKE</span><h2>From screen to sculpture<span>.</span></h2>
       <div className="export-summary"><div><span>PARTS</span><strong>{size.count.toLocaleString()}</strong></div><div><span>PRINTER</span><strong>{printer}</strong></div><div><span>BUILD VOLUME</span><strong>{project.print.bedX} × {project.print.bedY} × {project.print.bedZ} mm</strong></div></div>
-      <ul><li><strong>Parts ZIP:</strong> individual STL files, project JSON and both assembly maps.</li><li><strong>Printer plates:</strong> packed 3MF files, one per plate, grouped by colour. Select the actual printer and filament in your slicer.</li><li>{project.print.engrave?'Recessed rear IDs and arrows where the base and nozzle allow. The rear map flags any unmarked tiles.':'Rear engraving is off. Label the parts as you remove them.'}</li></ul>
-      {!inPlateBounds&&<p className="warning">Packed plates are unavailable: one or more parts exceed the build volume or plate margin. Individual STLs are still available.</p>}
+      <p><strong>Parts ZIP:</strong> individual STL files, project JSON and both assembly maps. {project.print.engrave?'Rear IDs are recessed where the base and nozzle allow.':'Rear engraving is off; label parts as you remove them.'}</p>
+      <button type="button" className="outline-button" disabled={!canExport||!size.count||!!job} onClick={exportPackage}>Download package</button>
+      <Suspense fallback={<p>Loading plate options…</p>}><PlateExport project={project} panel={panel} ready={canExport&&!job&&!!size.count} onExport={exportPlates}/></Suspense>
       {exportWarnings.map((w,i)=><p className="warning" key={i}>{w}</p>)}
       {job&&<div className="progress"><div><span>{job.label}</span><strong>{Math.round(job.progress*100)}%</strong></div><progress max="1" value={job.progress}/></div>}
       {error&&<p role="alert" className="warning">{error}</p>}
-      <div className="modal-actions"><button type="button" className="outline-button" onClick={closeDialog}>Close</button>{job?<button type="button" className="primary-button" onClick={cancelExport}>Cancel export</button>:<><button type="button" className="outline-button" disabled={!canExport||!size.count} onClick={exportPackage}>Download package</button><button type="button" className="primary-button" disabled={!canExport||!inPlateBounds||!size.count} onClick={exportPlates}><Download size={16}/> Download 3MF plates</button></>}</div>
+      <div className="modal-actions"><button type="button" className="outline-button" onClick={closeDialog}>Close</button>{job&&<button type="button" className="primary-button" onClick={cancelExport}>Cancel export</button>}</div>
     </div></div>}
   </div>;
 }
