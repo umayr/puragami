@@ -1,0 +1,1 @@
+// Isolated procedural profile implementation.
