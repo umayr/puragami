@@ -7,11 +7,54 @@ export { fieldValue };
 const PREVIEW_TRIANGLE_LIMIT=1200000;
 const radians=degrees=>degrees*Math.PI/180;
 const exact=value=>Math.round(value*1e12)/1e12||0;
+function cellPose(project,row,column,value){
+  const {shape,layout,field}=project;
+  if(shape.pose==='fixed'||!shape.variation)return null;
+  const u=(column+.5)/layout.columns,v=1-(row+.5)/layout.rows;
+  let angle,turn,length;
+  if(shape.pose==='flow'){
+    const d=.002;
+    const x=(fieldValue(project,u+d,v)-fieldValue(project,u-d,v))*layout.rows;
+    const y=(fieldValue(project,u,v+d)-fieldValue(project,u,v-d))*layout.columns;
+    if(Math.hypot(x,y)<1e-8)return null;
+    angle=Math.atan2(y,x);turn=Math.sin(angle)*24;length=.6+.4*value;
+  }else{
+    let seed=field.seed^Math.imul(row+1,374761393)^Math.imul(column+1,668265263);
+    seed=Math.imul(seed^(seed>>>13),1274126177);seed=(seed^(seed>>>16))>>>0;
+    angle=seed/4294967296*2*Math.PI;turn=Math.cos(angle)*24;length=.55+.45*(seed%997)/996;
+  }
+  return {angle,turn:turn*shape.variation,lean:.18*length*shape.variation};
+}
+
+// Each tile samples the same world-space field while remaining a closed solid.
+// Concentric polygon rings give every footprint comparable sampling density.
+function surface({ring,add,sides,faces,shoulder,sample,detail}){
+  const steps=2+(detail??2)*2,n=ring.length;
+  const edge=ring.flatMap(([x,y],i)=>{
+    const [a,b]=ring[(i+1)%n];
+    return Array.from({length:steps},(_,j)=>[x+(a-x)*j/steps,y+(b-y)*j/steps]);
+  });
+  const layers=steps/2,length=edge.length;
+  const top=(layer)=>{
+    const points=edge.map(([x,y])=>[x*layer/layers,y*layer/layers]);
+    return add(points,i=>sample(...points[i]));
+  };
+  const outer=top(layers);
+  for(let i=0;i<n;i++){
+    const k=i*steps,j=(i+1)%n;
+    faces.push(shoulder+i,shoulder+j,outer+(k+steps)%length);
+    for(let t=steps;t>0;t--)faces.push(shoulder+i,outer+(k+t)%length,outer+k+t-1);
+  }
+  let last=outer;
+  for(let layer=layers-1;layer>0;layer--){const next=top(layer);sides(last,next,length);last=next;}
+  const center=add([[0,0]],sample(0,0));
+  for(let i=0;i<length;i++)faces.push(last+i,last+(i+1)%length,center);
+}
 export function tilePlacement(project,row,column) {
   const {layout,shape}=project,{width,height,w,h,stepX,stepY}=gridMetrics(layout);
   const hex=layout.footprint==='hex',triangle=layout.footprint==='triangle',pentagon=layout.footprint==='pentagon';
   const flip=triangle&&(row+column)%2?180:0;
-  const angle=shape.rotation+(shape.alternate&&(row+column)%2?180:0);
+  const angle=shape.family==='surface'?0:shape.rotation+(shape.alternate&&(row+column)%2?180:0);
   const symmetry=hex?60:90,assemblyAngle=triangle?flip:pentagon?0:Math.round(angle/symmetry)*symmetry;
   const co=exact(Math.cos(radians(assemblyAngle))),si=exact(Math.sin(radians(assemblyAngle)));
   const x=-width/2+(column+(hex&&row%2?.5:0))*stepX+w/2,y=height/2-row*stepY-h/2;
@@ -21,8 +64,12 @@ export function generateTile(project,row,column,trusted=false,previewDetail) {
   const p=trusted?project:validateProject(project),{rows,columns}=p.layout,s=p.shape,hex=p.layout.footprint==='hex';
   if(!Number.isInteger(row)||row<0||row>=rows||!Number.isInteger(column)||column<0||column>=columns)throw Error('Tile index out of range');
   const value=fieldValue(p,(column+.5)/columns,1-(row+.5)/rows);
-  const {x,y,w,h,residual,transform,assemblyAngle}=tilePlacement(p,row,column),ring=footprintRing(p.layout,[w,h]),n=ring.length,b=s.baseThickness;
-  const height=s.minHeight+(s.maxHeight-s.minHeight)*value, relief=height-b;
+  const {x,y,w,h,residual:baseAngle,transform,assemblyAngle}=tilePlacement(p,row,column),ring=footprintRing(p.layout,[w,h]),n=ring.length,b=s.baseThickness;
+  const pose=s.family==='surface'?null:cellPose(p,row,column,value);
+  const symmetry=hex?60:90,turn=baseAngle+(pose?.turn??0);
+  const residual=pose&&n%2===0?turn-Math.round(turn/symmetry)*symmetry:turn;
+  let height=s.minHeight+(s.maxHeight-s.minHeight)*value;
+  const relief=height-b;
   const vertices=[],faces=[];
   const add=(v,z)=>{const start=vertices.length/3;for(const [a,d] of v)vertices.push(w/2+a,h/2+d,typeof z==='function'?z((vertices.length/3)-start):z);return start;};
   const sides=(low,high,length)=>{for(let i=0;i<length;i++){const j=(i+1)%length;faces.push(low+i,low+j,high+j,low+i,high+j,high+i);}};
@@ -39,7 +86,8 @@ export function generateTile(project,row,column,trusted=false,previewDetail) {
   const co=exact(Math.cos(radians(capAngle))),si=exact(Math.sin(radians(capAngle)));
   const rotated=(a,d)=>[co*a-si*d,si*a+co*d];
   const ox=w*s.offsetX,oy=h*s.offsetY,offsetCos=exact(Math.cos(radians(residual))),offsetSin=exact(Math.sin(radians(residual)));
-  const offset=[offsetCos*ox-offsetSin*oy,offsetSin*ox+offsetCos*oy];
+  const leanAngle=(pose?.angle??0)-radians(assemblyAngle);
+  const offset=[offsetCos*ox-offsetSin*oy+Math.cos(leanAngle)*w*(pose?.lean??0),offsetSin*ox+offsetCos*oy+Math.sin(leanAngle)*h*(pose?.lean??0)];
   // Fit the cap as a unit to the polygon's interior half-planes. Base footprint never rotates off lattice.
   const fit=points=>{
     let scale=1;
@@ -50,7 +98,17 @@ export function generateTile(project,row,column,trusted=false,previewDetail) {
     return points.map(([a,d])=>[a*scale,d*scale]);
   };
   const capPoint=(a,d)=>{const [u,v]=rotated(a,d);return [offset[0]+u,offset[1]+v];};
-  const handled=buildForm({shape:s,ring,w,h,residual,b,height,relief,add,sides,faces,shoulder,fit,capPoint,detail:previewDetail,seed:(p.field.seed^Math.imul(row+1,19349663)^Math.imul(column+1,73856093))>>>0});
+  let handled;
+  if(s.family==='surface'){
+    const span=gridMetrics(p.layout);
+    height=s.minHeight;
+    const sample=(u,v)=>{
+      const value=fieldValue(p,.5+(x+transform[0]*u+transform[4]*v)/span.width,.5+(y+transform[1]*u+transform[5]*v)/span.height);
+      const z=s.minHeight+(s.maxHeight-s.minHeight)*value;
+      height=Math.max(height,z);return z;
+    };
+    surface({ring,add,sides,faces,shoulder,sample,detail:previewDetail??s.detail});handled=true;
+  }else handled=buildForm({shape:s,ring,w,h,residual,b,height,relief,add,sides,faces,shoulder,fit,capPoint,detail:previewDetail,seed:(p.field.seed^Math.imul(row+1,19349663)^Math.imul(column+1,73856093))>>>0});
   if(!handled&&s.family==='peak'){
     const peak=add(fit([offset]),height);for(let i=0;i<n;i++)faces.push(shoulder+i,shoulder+(i+1)%n,peak);
   }else if(!handled&&s.family==='coral'){

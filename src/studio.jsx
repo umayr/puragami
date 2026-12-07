@@ -25,12 +25,12 @@ async function storedProject(project,stillCurrent=()=>true) {
     tx.onabort=()=>{db.close();reject(tx.error||Error('Local save failed'));};
   });
 }
-export function useProject() {
-  const [project,setProject]=useState(createDefaultProject),[saveState,setSaveState]=useState('Loading'),[hydrated,setHydrated]=useState(false),[validationError,setValidationError]=useState(null),[historyTick,setHistoryTick]=useState(0);
+export function useProject(initialProject=null) {
+  const [project,setProject]=useState(()=>initialProject??createDefaultProject()),[saveState,setSaveState]=useState(initialProject?'Shared copy':'Loading'),[hydrated,setHydrated]=useState(false),[validationError,setValidationError]=useState(null),[historyTick,setHistoryTick]=useState(0);
   const [recovery,setRecovery]=useState(null),[autosaveBlocked,setAutosaveBlocked]=useState(false);
   const current=useRef(project),history=useRef({past:[],future:[]}),gesture=useRef(null),dirty=useRef(false),saveRevision=useRef(0);
   current.current=project;
-  useEffect(()=>{let active=true;storedProject().then(record=>{
+  useEffect(()=>{if(initialProject)return;let active=true;storedProject().then(record=>{
     if(!active)return;
     const value=record.value;
     if(record.exists){
@@ -38,9 +38,9 @@ export function useProject() {
       catch(error){setRecovery({raw:value,hasOriginal:true,message:`The saved project could not be opened: ${error.message}. Its original data has been preserved.`});setAutosaveBlocked(true);setSaveState('Autosave needs recovery');return;}
     }
     setSaveState('Saved locally');
-  }).catch(()=>{if(active){setSaveState('Local save unavailable');setAutosaveBlocked(true);setRecovery({raw:null,message:'Local storage could not be read. Editing and project downloads still work. Autosave is paused to protect any existing project.'});}}).finally(()=>{if(active)setHydrated(true);});return()=>{active=false;};},[]);
+  }).catch(()=>{if(active){setSaveState('Local save unavailable');setAutosaveBlocked(true);setRecovery({raw:null,message:'Local storage could not be read. Editing and project downloads still work. Autosave is paused to protect any existing project.'});}}).finally(()=>{if(active)setHydrated(true);});return()=>{active=false;};},[initialProject]);
   useEffect(()=>{
-    if(!hydrated||autosaveBlocked)return;
+    if(initialProject||!hydrated||autosaveBlocked)return;
     const revision=++saveRevision.current;setSaveState('Saving');
     const timer=setTimeout(()=>{
       // Opening a database may finish out of order. Serialize complete writes and
@@ -49,7 +49,7 @@ export function useProject() {
       saveQueue.then(()=>{if(revision===saveRevision.current)setSaveState('Saved locally');}).catch(()=>{if(revision===saveRevision.current)setSaveState('Local save unavailable');});
     },450);
     return()=>{clearTimeout(timer);if(saveRevision.current===revision)saveRevision.current++;};
-  },[project,hydrated,autosaveBlocked]);
+  },[project,hydrated,autosaveBlocked,initialProject]);
   const push=before=>{history.current.past=[...history.current.past.slice(-99),before];history.current.future=[];setHistoryTick(n=>n+1);};
   const apply=useCallback(value=>{
     try {
@@ -91,7 +91,7 @@ export async function openProjectFile(file){if(file.size>1048576)throw Error('Pr
 
 export function useStudioWorker(project) {
   const [panel,setPanel]=useState(null),[busy,setBusy]=useState(true),[error,setError]=useState(null),[job,setJob]=useState(null),[epoch,setEpoch]=useState(0),[readyKey,setReadyKey]=useState(null);
-  const worker=useRef(null),latest=useRef(project),revision=useRef(0),exportJob=useRef(null);
+  const worker=useRef(null),latest=useRef(project),revision=useRef(0),jobSequence=useRef(0),exportJob=useRef(null);
   latest.current=project;
   const geometryKey=JSON.stringify([project.layout,project.shape,project.field]);
   useEffect(()=>{
@@ -122,7 +122,7 @@ export function useStudioWorker(project) {
   },[geometryKey,epoch]);
   const startExport=useCallback((kind,row,column,options)=>{
     if(exportJob.current||!worker.current||readyKey!==geometryKey||busy||error)return;
-    const id=crypto.randomUUID(),snapshot=structuredClone(latest.current),label=kind==='plates'?'Packing printer plates':kind==='package'?'Building print package':'Preparing selected part';
+    const id=`job-${++jobSequence.current}`,snapshot=structuredClone(latest.current),label=kind==='plates'?'Packing printer plates':kind==='package'?'Building print package':'Preparing selected part';
     exportJob.current={id,label};setJob({label,progress:0});setError(null);
     worker.current.postMessage({type:'export',kind,row,column,id,project:snapshot,filename:filename(snapshot.title),options});
   },[readyKey,geometryKey,busy,error]);
