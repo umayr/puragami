@@ -4,9 +4,10 @@ Puragami (plastic + origami) is a JavaScript-only browser app for designing para
 
 ## Features
 
-- Combine square, staggered hexagon, alternating triangle, or spaced pentagon footprints with 15 relief shapes and straight, bevelled or stepped bases. Edit shape-specific settings such as twist, cup depth, vein sharpness and detail.
-- Explore 27 original studies grouped into Polygons, Peaks, Folds, Radial, Organic and Modular. Nine patterns include angular folds, spiral and crater fields, ripples and repeating mosaic. Randomize a category or the whole design, and undo any result.
+- Combine square, staggered hexagon, alternating triangle, or spaced pentagon footprints with 16 relief shapes and straight, bevelled or stepped bases. Edit shape-specific settings such as twist, cup depth, vein sharpness and detail.
+- Explore 28 original studies grouped into Polygons, Peaks, Folds, Radial, Organic and Modular. Nine patterns include angular folds, spiral and crater fields, ripples and repeating mosaic. Randomize a category or the whole design, and undo any result.
 - Use **Continuous surface** to sample one pattern across the panel, or vary individual tile angles and lean with **Tile pose**. See the [Paragami catalog comparison and gaps](docs/CATALOG_COVERAGE.md).
+- **Parameter variation** adds repeatable per-tile differences in height, rotation and the active shape dimensions. Its independent seed leaves the grid, colours, print profile and assembly IDs unchanged. The **Coral sponge** shape clusters three or four irregular mouths per tile, with closed cups or through-pores.
 - Shape the panel with an oval, diamond, archipelago or local image stencil. Hidden cells never become print parts, and remaining tile IDs do not change.
 - Tile colours stay assigned during geometry and pattern edits. Use **Reassign from current design** to update the mapping deliberately, or randomize the palette separately.
 - Click a tile to inspect its dimensions, print warnings and STL export in a canvas overlay. The camera toolbar also has an **Inspect first tile** shortcut. Maximize the canvas, switch to the numbered rear guide, or turn on triangle wires.
@@ -36,7 +37,7 @@ npm run build
 npm run preview
 ```
 
-Preview is served at <http://127.0.0.1:4173> by default. Open [Showcase](http://127.0.0.1:4173/showcase.html) for eight original designs rendered in the editor. The gallery is plain HTML/CSS and local WebP files. Each image opens the settings used for its render. To regenerate it after changing `scripts/showcase-designs.mjs`, build the editor and run the preview first, then run `node scripts/build-showcase.mjs` with Playwright Chromium installed. Build again to copy the generated gallery to `dist/`.
+Preview is served at <http://127.0.0.1:4173> by default. Open [Showcase](http://127.0.0.1:4173/showcase.html) for nine original designs rendered in the editor. The gallery is plain HTML/CSS and local WebP files. Each image opens the settings used for its render. To regenerate it after changing `scripts/showcase-designs.mjs`, build the editor and run the preview first, then run `node scripts/build-showcase.mjs` with Playwright Chromium installed. Build again to copy the generated gallery to `dist/`.
 
 ## Tests
 
@@ -59,7 +60,7 @@ The browser tests cover Chromium, Firefox, and WebKit. See [docs/VALIDATION.md](
 
 ## Projects and exports
 
-Project files are editable `.puragami.json` documents, not meshes. The editor saves V4 and opens V1–V3. Older designs retain fixed tile pose; V1 keeps its original colour assignment and unengraved backs.
+Project files are editable `.puragami.json` documents, not meshes. The editor saves V5 and opens V1–V4. Older designs open with per-parameter variation off, preserving their existing pose and geometry; V1 keeps its original colour assignment and unengraved backs.
 
 **Share → Copy link** encodes a validated snapshot of the project’s parameter names and values as UTF-8 JSON in a versioned base64url fragment (`#design=v1.…`). The recipient opens a separate editable copy without using or overwriting their normal autosave. Use **Save** to keep edits or **Share** again to make a new snapshot. The fragment is not sent to the web host, but it is not encrypted: anyone with the link can read the project title, settings and binary stencil mask. It carries no source image, slicer template, or account information. Some messaging tools truncate long links; a project file is the alternative.
 
@@ -67,7 +68,7 @@ Use **Layout → Silhouette → Image stencil** to define a map or outline from 
 
 Both export ZIPs include project JSON, a manifest, and **front and rear** SVG assembly maps. Coordinates are in millimetres. The individual-parts option exports STL; STL contains no colour information.
 
-With **Engrave rear IDs** on, printable backs get a recessed six-digit row/column ID (`001002` = `R01-C02`) and an orientation arrow, where the foot size, thickness, and nozzle allow. The rear SVG is mirrored left–right and flags any unmarked parts; label those manually using the manifest and filenames or plate positions. The live Back view is a guide, not a simulation of the engraving. Engraving legibility has not been physically tested.
+With **Engrave rear IDs** on, printable backs get a recessed six-digit row/column ID (`001002` = `R01-C02`) and an orientation arrow, where the foot size, thickness, and nozzle allow. The rear SVG is mirrored left–right and flags any unmarked parts; label those manually using the manifest and filenames or plate positions. The live Back view is a guide, not a simulation of the engraving. Through-pore sponge tiles deliberately skip rear engraving; label them manually using the rear map and manifest. Inspect the pore diameters, thin rims and overhangs in your slicer. Engraving legibility and physical pore fidelity have not been tested.
 
 ### Packed plates and native slicer projects
 

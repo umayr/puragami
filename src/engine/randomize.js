@@ -15,7 +15,7 @@ export function randomizeProject(project,group='all',seed=crypto.getRandomValues
   if(group==='layout'||group==='all')Object.assign(next.layout,{footprint:pick(FOOTPRINTS.map(([id])=>id)),rows:int(8,24),columns:int(8,24),tileSize:int(22,42),gap:float(.5,3)});
   if(group==='shape'||group==='all'){
     const family=pick(SHAPES.map(([id])=>id)),base=pick(BASES.map(([id])=>id));
-    Object.assign(next.shape,{family,base,baseInset:float(.03,.13),baseThickness:float(2,3.5),minHeight:int(6,12),maxHeight:int(20,65),taper:family==='coral'?float(.63,.9):float(.18,.72),offsetX:float(-.18,.18),offsetY:float(-.18,.18),rotation:int(0,359),alternate:random()<.33,ridge:float(.45,.86),cupDepth:float(.27,.55),lobes:int(3,10),twist:int(-55,55),strength:float(.48,.98),curve:float(.55,1.85),detail:int(1,2)});
+    Object.assign(next.shape,{family,base,baseInset:float(.03,.13),baseThickness:float(2,3.5),minHeight:int(6,12),maxHeight:int(20,65),taper:['coral','sponge'].includes(family)?float(.63,.9):float(.18,.72),offsetX:float(-.18,.18),offsetY:float(-.18,.18),rotation:int(0,359),alternate:random()<.33,ridge:float(.45,.86),cupDepth:float(.27,.55),lobes:int(3,10),twist:int(-55,55),strength:float(.48,.98),curve:float(.55,1.85),detail:int(1,2),paramSeed:int(0,4294967295)});
   }
   if(group==='field'||group==='all')Object.assign(next.field,{type:pick(FIELD_TYPES.map(([id])=>id)),frequency:float(.8,4),angle:int(0,359),phase:int(0,359),centerX:float(.18,.82),centerY:float(.18,.82),radius:float(.42,.98),falloff:float(.75,3.5),invert:random()<.25,seed:int(0,4294967295),octaves:int(1,5),warp:float(0,1.6),repeat:int(2,7)});
   if(group==='palette'){

@@ -24,7 +24,7 @@ const PROFILE_CONTROLS={
   taper:['Taper',.05,.95,.01],detail:['Profile detail',1,3,1],
   lobes:['Profile repeats',3,12,1],cupDepth:['Cup depth',.1,.85,.01],ridge:['Ridge sharpness',.05,.9,.01],
 };
-const shapeControls=family=>FORM_CONTROLS[family]??(['peak','surface'].includes(family)?[]:family==='coral'?['taper','cupDepth','lobes']:family==='ridge'?['taper','ridge']:['taper']);
+const shapeControls=family=>FORM_CONTROLS[family]??(['peak','surface'].includes(family)?[]:family==='coral'?['taper','cupDepth','lobes']:family==='sponge'?['taper','cupDepth','lobes','detail']:family==='ridge'?['taper','ridge']:['taper']);
 
 export default function App({initialProject=null,linkError=null}) {
   const { project, update, replace, undo, redo, canUndo, canRedo, beginEdit, endEdit, saveState, recovery, resumeAutosave, validationError, clearValidation } = useProject(initialProject);
@@ -161,9 +161,14 @@ export default function App({initialProject=null,linkError=null}) {
         {slider('shape','maxHeight','Maximum height',1,200,1,'mm')}
         {shapeControls(family).map(key=>{
           const [label,...args]=PROFILE_CONTROLS[key];
-          return slider('shape',key,family==='coral'&&key==='taper'?'Mouth width':family==='coral'&&key==='lobes'?'Coral lobes':label,...args);
+          const coral=['coral','sponge'].includes(family);
+          return slider('shape',key,coral&&key==='taper'?'Mouth width':coral&&key==='lobes'?'Coral lobes':label,...args);
         })}
-        {['peak','ridge','taper','coral','cone','mushroom'].includes(family)&&<>{slider('shape','offsetX','Offset X',-.45,.45,.01)}{slider('shape','offsetY','Offset Y',-.45,.45,.01)}</>}
+        {family==='sponge'&&<>
+          {select('shape','pores','Pore type',[['cups','Closed cups'],['through','Through-pores']])}
+          <p className="control-note">Several mouths grow from each tile. Through-pores open at the rear and use manual assembly labels instead of engraving.</p>
+        </>}
+        {['peak','ridge','taper','coral','cone','mushroom','sponge'].includes(family)&&<>{slider('shape','offsetX','Offset X',-.45,.45,.01)}{slider('shape','offsetY','Offset Y',-.45,.45,.01)}</>}
         {family==='surface'?<>
           {slider('shape','detail','Surface detail',1,3,1)}
           <p className="control-note">Samples one pattern across the panel. Each tile is still a separate solid, with the gap set in Layout.</p>
@@ -174,6 +179,9 @@ export default function App({initialProject=null,linkError=null}) {
           {project.shape.pose!=='fixed'&&slider('shape','variation','Pose variation',0,1,.05)}
           <p className="control-note">Pose changes the relief without moving its base or changing its assembly ID.</p>
         </>}
+        {slider('shape','paramVariation','Parameter variation',0,1,.05)}
+        {(project.shape.paramVariation>0||family==='sponge')&&slider('shape','paramSeed','Variation seed',0,4294967295,1)}
+        {(project.shape.paramVariation>0||family==='sponge')&&<p className="control-note">{family==='surface'?'Varies base thickness and inset only; the surface stays continuous.':'Varies the active shape dimensions per tile without changing the grid, colours or part IDs.'}</p>}
       </Section>
       <Section number="03" title="Pattern" onRandomize={()=>randomize('field')} onReset={()=>replace({...project,field:createDefaultProject().field})}>
         {select('field','type','Pattern',FIELD_TYPES)}
@@ -231,7 +239,7 @@ export default function App({initialProject=null,linkError=null}) {
             <button type="button" className="icon-button" aria-label="Dismiss part inspector" title="Dismiss part inspector (Esc)" onClick={dismissSelection}><X size={16}/></button>
           </div>
           <p>{fmt(selected.height)} mm high · Row {selected.row+1}, column {selected.column+1}</p>
-          <p className="part-engraving">ID {String(selected.row+1).padStart(3,'0')}{String(selected.column+1).padStart(3,'0')}</p>
+          <p className="part-engraving">ID {String(selected.row+1).padStart(3,'0')}{String(selected.column+1).padStart(3,'0')}{selected.perforated?' · manual label':''}</p>
           <p className="selected-colour"><span style={{background:selectedColor}}/>{selectedColor}</p>
           {warnings.length?<ul className="part-warnings">{warnings.map(w=><li key={w}>{w}</li>)}</ul>:<p className="all-clear"><Check size={13}/> No print warnings</p>}
           <button type="button" className="outline-button" disabled={!!job||!canExport} onClick={()=>exportPart(selected.row,selected.column)}><Download size={14}/> Export selected STL</button>

@@ -25,6 +25,9 @@ export const designs=[
     layout:{rows:10,columns:13,tileSize:38,gap:1.6,silhouette:'oval'},shape:{pose:'flow',variation:.85,maxHeight:40,taper:.85,offsetX:0,offsetY:0},
     colors:['#bfe8dc','#7bbaa9','#519a90','#26737b','#215267'],view:{background:'#dce6e0',lightAngle:170},
   }),
+  study('sponge-bed','sponge-bed','Sponge Bed','Irregular clusters with real through-pores',{
+    shape:{pores:'through'},colors:['#e6ba9e','#d9a183','#c58a72','#b27363'],view:{background:'#ede1d9',lightAngle:150},
+  }),
   study('turning-pentagons','turning-pentagons','Turning Pentagons','Twisted polygon caps with open spacing',{
     layout:{rows:10,columns:13,gap:4.2},shape:{pose:'scatter',variation:.62,maxHeight:36},
     colors:['#d4ae8c','#c28568','#9a665d','#72545f','#55485a'],view:{background:'#eadfd8',lightAngle:145},

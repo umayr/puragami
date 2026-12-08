@@ -19,15 +19,15 @@ export const PRINTERS = [
   {id:'prusa-mk4s', name:'Original Prusa MK4S', bedX:250, bedY:210, bedZ:220},
   {id:'prusa-core-one', name:'Prusa CORE One', bedX:250, bedY:220, bedZ:270},
 ];
-export const SHAPE_GROUPS=[['Polygons',[['taper','Tapered block'],['twist','Twisted polygon']]],['Peaks',[['peak','Faceted peak'],['cone','Rounded cone'],['coral','Coral cup']]],['Folds',[['ridge','Ridge'],['fold','Pleated fold'],['surface','Continuous surface']]],['Radial',[['bowl','Crater bowl'],['helix','Helical ramp'],['dome','Dome']]],['Organic',[['leaf','Veined leaf'],['mushroom','Mushroom'],['moss','Moss cushion'],['ripple','Water ripples']]]];
+export const SHAPE_GROUPS=[['Polygons',[['taper','Tapered block'],['twist','Twisted polygon']]],['Peaks',[['peak','Faceted peak'],['cone','Rounded cone'],['coral','Coral cup']]],['Folds',[['ridge','Ridge'],['fold','Pleated fold'],['surface','Continuous surface']]],['Radial',[['bowl','Crater bowl'],['helix','Helical ramp'],['dome','Dome']]],['Organic',[['leaf','Veined leaf'],['mushroom','Mushroom'],['moss','Moss cushion'],['ripple','Water ripples'],['sponge','Coral sponge']]]];
 export const SHAPES=SHAPE_GROUPS.flatMap(([,forms])=>forms);
 export const BASES = [['straight','Straight'],['bevel','Bevelled foot'],['step','Stepped plinth']];
 const field = {type:'wave',frequency:1.6,angle:35,phase:0,centerX:.5,centerY:.5,radius:.6,falloff:2,invert:false,seed:42,octaves:3,warp:.5,repeat:3};
 const print = {preset:'custom',bedX:220,bedY:220,bedZ:250,minFeature:1,margin:5,spacing:3,nozzle:.4,engrave:true};
 const dimensionsDefault = {rows:20,columns:20,tileSize:30,gap:1,footprint:'square',silhouette:'full',stencil:'',stencilInvert:false};
 const defaults = {
-  schemaVersion:4,generatorVersion:4,title:'Tidal study',layout:dimensionsDefault,
-  shape:{family:'taper',base:'straight',baseInset:.1,minHeight:6,maxHeight:60,baseThickness:2,taper:.32,offsetX:.12,offsetY:-.06,rotation:0,alternate:false,ridge:.6,cupDepth:.45,lobes:6,strength:.85,twist:24,curve:1,detail:2,pose:'fixed',variation:.6},
+  schemaVersion:5,generatorVersion:5,title:'Tidal study',layout:dimensionsDefault,
+  shape:{family:'taper',base:'straight',baseInset:.1,minHeight:6,maxHeight:60,baseThickness:2,taper:.32,offsetX:.12,offsetY:-.06,rotation:0,alternate:false,ridge:.6,cupDepth:.45,lobes:6,strength:.85,twist:24,curve:1,detail:2,pose:'fixed',variation:.6,paramSeed:42,paramVariation:0,pores:'cups'},
   field,palette:{colors:PALETTES[0].colors,mode:'height',anchor:{field:{...field},rows:20,columns:20}},print,
   view:{edges:false,wireframe:false,lightAngle:45,background:'#e9e8e2'},
 };
@@ -47,8 +47,8 @@ function validateField(input,path) {
 }
 export function validateProject(input){
   const value=object(input,'Project');
-  const legacy=value.schemaVersion===1&&value.generatorVersion===1,hasPose=value.schemaVersion===4;
-  if(![1,2,3,4].includes(value.schemaVersion)||value.generatorVersion!==value.schemaVersion)throw Error('Unsupported project version.');
+  const legacy=value.schemaVersion===1&&value.generatorVersion===1,hasPose=value.schemaVersion>=4,hasVariation=value.schemaVersion===5;
+  if(![1,2,3,4,5].includes(value.schemaVersion)||value.generatorVersion!==value.schemaVersion)throw Error('Unsupported project version.');
   const {title}=value;
   if(typeof title!=='string'||title.length>80||/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/.test(title)||/(?:[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF])/.test(title))throw Error('Title is invalid.');
   const l=object(value.layout,'Layout'),s=object(value.shape,'Shape'),p=object(value.palette,'Palette'),pr=object(value.print,'Print profile'),vw=object(value.view,'View');
@@ -59,6 +59,10 @@ export function validateProject(input){
   shape.pose=hasPose?choice(s.pose,'Tile pose',['fixed','flow','scatter']):'fixed';
   shape.variation=hasPose?number(s.variation,'Pose variation',0,1):.6;
   if(!hasPose&&shape.family==='surface')throw Error('Continuous surface requires project version 4.');
+  if(!hasVariation&&shape.family==='sponge')throw Error('Coral sponge requires project version 5.');
+  shape.paramSeed=hasVariation?number(s.paramSeed,'Variation seed',0,4294967295,true):42;
+  shape.paramVariation=hasVariation?number(s.paramVariation,'Parameter variation',0,1):0;
+  shape.pores=hasVariation?choice(s.pores,'Pores',['cups','through']):'cups';
   if(legacy&&![0,90,180,270].includes(shape.rotation))throw Error('Invalid legacy rotation.');
   if(shape.baseThickness>=shape.minHeight)throw Error('Base thickness must be smaller than minimum height.');
   if(shape.minHeight>shape.maxHeight)throw Error('Minimum height must not exceed maximum height.');
@@ -69,7 +73,7 @@ export function validateProject(input){
   const basePrint=legacy?{...print,...pr,preset:'custom',engrave:false}:pr;
   const validatedPrint={preset:choice(basePrint.preset,'Printer',['custom',...PRINTERS.map(p=>p.id)]),bedX:number(basePrint.bedX,'Bed width',5,1000),bedY:number(basePrint.bedY,'Bed depth',5,1000),bedZ:number(basePrint.bedZ,'Build height',5,1000),minFeature:number(basePrint.minFeature,'Minimum feature',.1,5),margin:number(basePrint.margin,'Plate margin',0,50),spacing:number(basePrint.spacing,'Part spacing',.5,30),nozzle:number(basePrint.nozzle,'Nozzle diameter',.2,1.2),engrave:flag(basePrint.engrave,'Engrave IDs')};
   const view={edges:flag(vw.edges,'Edges'),wireframe:legacy?false:flag(vw.wireframe,'Wireframe'),lightAngle:number(vw.lightAngle,'Light angle',0,360),background:color(vw.background,'Background')};
-  return {schemaVersion:4,generatorVersion:4,title,layout,shape,field,palette,print:validatedPrint,view};
+  return {schemaVersion:5,generatorVersion:5,title,layout,shape,field,palette,print:validatedPrint,view};
 }
 export function parseProject(text){if(typeof text!=='string'||text.length>1048576||new TextEncoder().encode(text).byteLength>1048576)throw Error('Project JSON exceeds 1 MiB (1MiB).');return validateProject(JSON.parse(text));}
 export function dimensions(project){

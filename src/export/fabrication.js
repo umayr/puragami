@@ -53,8 +53,9 @@ export async function buildPackage(project,{onProgress=()=>{},signal,packed=fals
   const printProject=template?{...p,print}:p;
   const grouping={group,heightBand,reserve};
   if(!count)throw Error('No tiles match the current silhouette.');
-  const bodyTriangles=generateTile(p,0,0,true).positions.length/9;
-  const possibleMark=print.engrave&&w>=20&&print.nozzle<=.6&&p.shape.baseThickness>=1.35;
+  const sample=generateTile(p,0,0,true);
+  const bodyTriangles=sample.positions.length/9;
+  const possibleMark=!sample.perforated&&print.engrave&&w>=20&&print.nozzle<=.6&&(p.shape.paramVariation>0||p.shape.baseThickness>=1.35);
   const upperTriangleLimit=bodyTriangles+(possibleMark?570:0);
   if(plateIndex===undefined&&count*(84+50*upperTriangleLimit+5600)>limit)throw Error('This design exceeds the export memory budget. Reduce the number of tiles or turn off engraving.');
   checkAbort(signal);onProgress(0);

@@ -64,7 +64,7 @@ test('bad link falls back to the local project rather than blocking editing',asy
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('static showcase works without JavaScript and links all eight exact projects',async ({page,browser,baseURL})=>{
+test('static showcase works without JavaScript and links every exact project',async ({page,browser,baseURL})=>{
   const context=await browser.newContext({javaScriptEnabled:false,baseURL});
   let editorLink;
   try{

@@ -49,7 +49,7 @@ try{
 <body>
   <header class="masthead"><div class="shell"><strong>Puragami</strong><nav aria-label="Workspace"><a href="./">Editor</a><span aria-current="page">Showcase</span></nav></div></header>
   <main class="shell">
-    <header class="intro"><h1>Design showcase</h1><p>Eight reliefs made in Puragami. Select any design to open an editable copy with the settings used to render it.</p></header>
+    <header class="intro"><h1>Design showcase</h1><p>Reliefs made in Puragami. Select a design to open an editable copy with the settings used to render it.</p></header>
     <ul class="gallery" aria-label="Editable relief designs">
 ${artworks.join('\n')}
     </ul>

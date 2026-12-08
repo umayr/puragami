@@ -2,6 +2,8 @@ import { validateProject } from './project.js';
 import { activeCells, footprintDimensions, footprintRing, gridMetrics } from './layout.js';
 import { buildForm } from './forms.js';
 import { fieldValue } from './fields.js';
+import { tileVariation } from './variation.js';
+import { buildSponge } from './sponge.js';
 export { fieldValue };
 
 const PREVIEW_TRIANGLE_LIMIT=1200000;
@@ -61,13 +63,16 @@ export function tilePlacement(project,row,column) {
   return {x,y,w,h,assemblyAngle,residual:angle-(triangle||pentagon?0:assemblyAngle),transform:[co,si,0,0,-si||0,co,0,0,0,0,1,0,x-co*w/2+si*h/2,y-si*w/2-co*h/2,0,1]};
 }
 export function generateTile(project,row,column,trusted=false,previewDetail) {
-  const p=trusted?project:validateProject(project),{rows,columns}=p.layout,s=p.shape,hex=p.layout.footprint==='hex';
+  const p=trusted?project:validateProject(project),{rows,columns}=p.layout,hex=p.layout.footprint==='hex';
   if(!Number.isInteger(row)||row<0||row>=rows||!Number.isInteger(column)||column<0||column>=columns)throw Error('Tile index out of range');
-  const value=fieldValue(p,(column+.5)/columns,1-(row+.5)/rows);
+  const sample=fieldValue(p,(column+.5)/columns,1-(row+.5)/rows);
+  const {shape:s,value,rotationDelta}=tileVariation(p.shape,row,column,sample);
   const {x,y,w,h,residual:baseAngle,transform,assemblyAngle}=tilePlacement(p,row,column),ring=footprintRing(p.layout,[w,h]),n=ring.length,b=s.baseThickness;
-  const pose=s.family==='surface'?null:cellPose(p,row,column,value);
-  const symmetry=hex?60:90,turn=baseAngle+(pose?.turn??0);
-  const residual=pose&&n%2===0?turn-Math.round(turn/symmetry)*symmetry:turn;
+  const pose=s.family==='surface'?null:cellPose(p,row,column,sample);
+  const symmetry=hex?60:90,turn=baseAngle+(pose?.turn??0)+rotationDelta;
+  const residual=(pose||rotationDelta)&&n%2===0?turn-Math.round(turn/symmetry)*symmetry:turn;
+  const sponge=s.family==='sponge'&&previewDetail!==0,perforated=s.family==='sponge'&&s.pores==='through';
+  let poreDiameter;
   let height=s.minHeight+(s.maxHeight-s.minHeight)*value;
   const relief=height-b;
   const vertices=[],faces=[];
@@ -75,8 +80,8 @@ export function generateTile(project,row,column,trusted=false,previewDetail) {
   const sides=(low,high,length)=>{for(let i=0;i<length;i++){const j=(i+1)%length;faces.push(low+i,low+j,high+j,low+i,high+j,high+i);}};
   const inset=s.base==='straight'?1:1-2*s.baseInset;
   const foot=ring.map(([a,d])=>[a*inset,d*inset]);
-  add(foot,0);
-  for(let i=1;i<n-1;i++)faces.push(0,i+1,i);
+  const footStart=add(foot,0);
+  if(!sponge||!perforated)for(let i=1;i<n-1;i++)faces.push(0,i+1,i);
   const bottom=foot.map(([a,d])=>({x:w/2+a,y:h/2+d}));
   let lower=0;
   if(s.base==='step'){const lip=add(foot,b*.5);sides(lower,lip,n);lower=lip;}
@@ -99,7 +104,10 @@ export function generateTile(project,row,column,trusted=false,previewDetail) {
   };
   const capPoint=(a,d)=>{const [u,v]=rotated(a,d);return [offset[0]+u,offset[1]+v];};
   let handled;
-  if(s.family==='surface'){
+  if(sponge){
+    poreDiameter=buildSponge({shape:s,ring,footStart,inset,shoulder,offset,residual,b,height,row,column,detail:previewDetail??s.detail,add,sides,faces});
+    handled=true;
+  }else if(s.family==='surface'){
     const span=gridMetrics(p.layout);
     height=s.minHeight;
     const sample=(u,v)=>{
@@ -148,7 +156,7 @@ export function generateTile(project,row,column,trusted=false,previewDetail) {
   }
   const positions=new Float32Array(faces.length*3);
   for(let i=0;i<faces.length;i++){const at=faces[i]*3;positions[i*3]=vertices[at];positions[i*3+1]=vertices[at+1];positions[i*3+2]=vertices[at+2];}
-  return {id:`R${String(row+1).padStart(2,'0')}-C${String(column+1).padStart(2,'0')}`,row,column,height,value,positions,transform,bottom,center:[x,y],assemblyAngle};
+  return {id:`R${String(row+1).padStart(2,'0')}-C${String(column+1).padStart(2,'0')}`,row,column,height,value,positions,transform,bottom,center:[x,y],assemblyAngle,baseThickness:b,baseInset:s.baseInset,taper:s.taper,...(s.family==='sponge'?{perforated,poreDiameter}:null)};
 }
 export function validateMesh(positions) {
   const errors=[],min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
@@ -202,9 +210,13 @@ export function printWarnings(project,tile) {
   else if(w>print.bedX-2*print.margin||d>print.bedY-2*print.margin)warnings.push('Part does not fit inside the packed plate margin.');
   if(shape.family==='peak')warnings.push('Sharp peak: tip fidelity depends on nozzle and layer settings.');
   if(shape.family==='coral')warnings.push('Inspect the coral rim and low cup layers in your slicer.');
+  if(shape.family==='sponge'){
+    warnings.push('Inspect the pore walls, openings and overhangs in your slicer.');
+    if(tile.poreDiameter<Math.max(print.minFeature,print.nozzle*2))warnings.push('Some pore openings are narrower than the print profile advisory.');
+  }
   if(shape.family==='mushroom')warnings.push('The mushroom cap overhang may need supports.');
-  if(shape.family==='taper'&&layout.tileSize*shape.taper<print.minFeature)warnings.push('Top plateau is smaller than your minimum feature advisory.');
-  if(shape.baseThickness<print.minFeature)warnings.push('Base thickness is below your minimum feature advisory.');
-  if(shape.base!=='straight'&&layout.tileSize*shape.baseInset>shape.baseThickness*.78)warnings.push('The inset foot may require support under the wider base.');
+  if(shape.family==='taper'&&layout.tileSize*(tile.taper??shape.taper)<print.minFeature)warnings.push('Top plateau is smaller than your minimum feature advisory.');
+  if((tile.baseThickness??shape.baseThickness)<print.minFeature)warnings.push('Base thickness is below your minimum feature advisory.');
+  if(shape.base!=='straight'&&layout.tileSize*(tile.baseInset??shape.baseInset)>(tile.baseThickness??shape.baseThickness)*.78)warnings.push('The inset foot may require support under the wider base.');
   return warnings;
 }
