@@ -38,7 +38,7 @@ npm run test:e2e        # builds and serves a production copy on port 4180
 
 Vite+ handles the dev server, build, JS lint, formatting, and unit tests via the repo-local `vp` binary; no global install is needed. Styles still use Stylelint. Run `npm exec -- vp --help` for direct commands. The coverage report includes all `src/` JavaScript and JSX, even untouched modules. Open `coverage/index.html` or use `coverage/coverage-summary.json` and `coverage/lcov.info`. CI enforces project-wide minimums plus per-file floors for engine, fabrication, and selected pure helpers, and uploads the report as a workflow artifact.
 
-The [Playwright product journey](e2e/product.spec.js) covers the showcase, editing, sharing, local saves, and fabrication. Smaller browser checks cover native templates, responsive controls, and recovery. For an existing **production** preview, set `PLAYWRIGHT_BASE_URL` instead of starting a second server.
+The [Playwright product journey](e2e/product.spec.js) covers the showcase, editing, sharing, local saves, and fabrication. Smaller browser checks cover native templates, responsive controls, and recovery. For an existing **production** preview, set `PLAYWRIGHT_BASE_URL` instead of starting a second server. Pull requests and pushes to `main` run formatting, JavaScript and CSS lint, unit tests with coverage, and production Playwright checks on Chromium, Firefox, and WebKit. They never deploy.
 
 ### Code map
 
@@ -47,6 +47,19 @@ The [Playwright product journey](e2e/product.spec.js) covers the showcase, editi
 - `src/engine/`: deterministic fields, placement and printable geometry; `src/workers/` runs generation and export away from the UI thread.
 - `src/export/`: assembly metadata, engraving, packing, STL and 3MF. Native formats retain their own template validation and notices.
 
-## Publishing and attribution
+## Release and deployment
 
-Source is [MIT licensed](LICENSE). The static build includes dependency and filament catalog notices.
+```sh
+npm ci
+npx playwright install chromium firefox webkit
+npm run test:all
+npm run verify:release
+```
+
+`test:all` builds the static site in `dist/` and runs the local quality and browser checks. `verify:release` checks Pages-style subpath routing, showcase links, the 3D worker, the offline catalog, and bundled notices. To refresh showcase images, build and start preview, run `node scripts/build-showcase.mjs`, then build again. Track the generated gallery HTML and WebPs, not `dist/` or test reports.
+
+On GitHub, set **Settings → Pages → Source** to **GitHub Actions**. In **Actions → Deploy GitHub Pages**, manually run the workflow on `main`. It runs the same checks as PRs before uploading `dist/`. Open the deployment URL and smoke-test the showcase, a shared design, and the filament picker. The npm package is private; only the source repository and static site are intended for publication.
+
+## License and filament data
+
+Source is [MIT licensed](LICENSE); the build includes dependency notices. The offline swatch dictionary comes from the [SpoolmanDB-Community catalog](https://icezaza2543.github.io/SpoolmanDB-Community/filaments.json), with its [separate MIT notice](public/filaments/LICENSE.txt) and [source revision and checksum](public/filaments/source.json). Matches are approximate and do not guarantee stock or printed colour. Personal spool names are stored only in the browser. To refresh the snapshot, run `node scripts/import-filament-catalog.mjs <source-json> <upstream-license> <source-commit>` with a verified upstream file. No proprietary models or templates ship with this project.
