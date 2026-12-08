@@ -18,7 +18,7 @@ describe('Puragami V2 regressions', () => {
     old.palette={mode:'height',colors:old.palette.colors};delete old.view.wireframe;
     for(const key of ['preset','margin','spacing','nozzle','engrave'])delete old.print[key];
     const migrated=parseProject(JSON.stringify(old));
-    expect(migrated.schemaVersion).toBe(4);expect(migrated.print.engrave).toBe(false);
+    expect(migrated.schemaVersion).toBe(5);expect(migrated.print.engrave).toBe(false);
     expect(migrated.layout.footprint).toBe('square');expect(dimensions(migrated)).toEqual(dimensions(old));
     const tile=generateTile(migrated,1,3),value=fieldValue(old,3.5/5,1-1.5/3);
     expect(tile.value).toBe(value);expect(tile.positions.length/9).toBe(20);

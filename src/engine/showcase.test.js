@@ -70,7 +70,7 @@ describe('continuous surfaces and tile pose',()=>{
   it('migrates old layouts without changing their fixed pose',()=>{
     const p=createDefaultProject(),old={...p,schemaVersion:3,generatorVersion:3};delete old.shape.pose;delete old.shape.variation;
     const current=validateProject(old);
-    expect(current).toMatchObject({schemaVersion:4,generatorVersion:4,shape:{pose:'fixed',variation:.6}});
+    expect(current).toMatchObject({schemaVersion:5,generatorVersion:5,shape:{pose:'fixed',variation:.6,paramVariation:0}});
   });
 
   it('preserves the full project used for every gallery render',()=>{
