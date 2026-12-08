@@ -8,7 +8,6 @@
 
 - Source: [SpoolmanDB-Community](https://github.com/Icezaza2543/SpoolmanDB-Community), from its [public compiled catalog](https://icezaza2543.github.io/SpoolmanDB-Community/filaments.json). MIT terms are preserved in [`public/filaments/LICENSE.txt`](../public/filaments/LICENSE.txt). Snapshot revision and input SHA-256 are recorded in [`public/filaments/source.json`](../public/filaments/source.json).
 - The snapshot had 52,177 raw entries. Normalization retains 30,176 swatch groups from 491 source makes, with make, product name, material, finish, nominal sRGB swatches, optional codes/EANs and diameters. Uncoloured entries are skipped, and sizes/refills are not presented as verified separate offerings.
-- Paragami’s palette interface was used as a workflow reference, not copied. Its brand maps sometimes link to shop variants, but the public pages don’t constitute an openly licensed or complete SKU dictionary. FilamentColors.xyz provides CC BY 4.0 measured swatches; those are not included in this snapshot.
 
 ## Reproducibility
 

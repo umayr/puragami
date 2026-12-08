@@ -18,7 +18,7 @@ If changing a gallery recipe, regenerate and inspect the static assets before ru
 ## First publication (requires the owner)
 
 1. Confirm the public repository owner/name and whether the existing Git history should be public. Review author identity/email and historical development notes before adding a remote or pushing. No remote is assumed by this project.
-2. Once approved, put the source on the repository’s `main` branch. Keep the root [MIT license](../LICENSE), third-party overrides and [filament provenance](FILAMENT_CATALOG.md). The build includes the first-party license and runtime package notices; the filament dictionary retains its separate upstream notice. This is an independent project, not affiliated with Paragami.
+2. Once approved, put the source on the repository’s `main` branch. Keep the root [MIT license](../LICENSE), third-party overrides and [filament provenance](FILAMENT_CATALOG.md). The build includes the first-party license and runtime package notices; the filament dictionary retains its separate upstream notice.
 3. In **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**. In **Actions → Validate and publish GitHub Pages**, manually run the workflow on `main`. Ordinary pull requests and pushes only run checks; they never deploy. Leave the hosted URL unset in docs until Actions reports the deployment URL.
 4. After deployment, open the reported site URL and its showcase; open a share link in a fresh browser and test the filament picker. Scheme and trailing slash matter for static subpaths. If using a custom domain, configure it separately in Pages and DNS; it isn’t needed for the initial release.
 

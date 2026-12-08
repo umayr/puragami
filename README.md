@@ -1,6 +1,6 @@
 # Puragami
 
-Puragami is an MIT-licensed, browser-only editor for parametric, 3D-printable wall reliefs. Design with editable shapes, patterns, palettes and tile layouts; inspect, share and export individual parts or packed printer plates. Puragami is independent and not affiliated with Paragami.
+Puragami is an MIT-licensed, browser-only editor for parametric, 3D-printable wall reliefs. Design with editable shapes, patterns, palettes and tile layouts; inspect, share and export individual parts or packed printer plates.
 
 ## Get started
 
@@ -49,4 +49,4 @@ The [Playwright product journey](e2e/product.spec.js) covers the showcase, editi
 
 ## Publishing and attribution
 
-Source is [MIT licensed](LICENSE). The static build includes dependency notices and a separate [filament catalog attribution](docs/FILAMENT_CATALOG.md). See the [GitHub Pages checklist](docs/RELEASE.md) and the [Paragami design comparison](docs/catalog/README.md) for remaining geometry and fabrication limits. No proprietary models or templates ship with this project.
+Source is [MIT licensed](LICENSE). The static build includes dependency notices and a separate [filament catalog attribution](docs/FILAMENT_CATALOG.md). See the [GitHub Pages checklist](docs/RELEASE.md) before publishing and [validation notes](docs/VALIDATION.md) for fabrication limits. No proprietary models or templates ship with this project.
