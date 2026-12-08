@@ -28,7 +28,7 @@ test('new profiles are closed, stable in stride and bounded at both detail extre
     const mesh=validateMesh(first.positions),label=`${footprint}/${family}/${detail} ${mesh.errors.join(',')}`;
     expect(mesh.valid,label).toBe(true);
     expect(first.positions.length,label).toBe(second.positions.length);
-    expect(mesh.triangles,label).toBeLessThanOrEqual(450);
+    expect(mesh.triangles,label).toBeLessThanOrEqual(['circle','organic'].includes(footprint)?2600:450);
     expect(mesh.bounds.max[2],label).toBeCloseTo(first.height,4);
   }
 });

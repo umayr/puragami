@@ -18,7 +18,7 @@ describe('Puragami V2 regressions', () => {
     old.palette={mode:'height',colors:old.palette.colors};delete old.view.wireframe;
     for(const key of ['preset','margin','spacing','nozzle','engrave'])delete old.print[key];
     const migrated=parseProject(JSON.stringify(old));
-    expect(migrated.schemaVersion).toBe(5);expect(migrated.print.engrave).toBe(false);
+    expect(migrated.schemaVersion).toBe(6);expect(migrated.print.engrave).toBe(false);
     expect(migrated.layout.footprint).toBe('square');expect(dimensions(migrated)).toEqual(dimensions(old));
     const tile=generateTile(migrated,1,3),value=fieldValue(old,3.5/5,1-1.5/3);
     expect(tile.value).toBe(value);expect(tile.positions.length/9).toBe(20);
@@ -53,7 +53,7 @@ describe('Puragami V2 regressions', () => {
   });
 
   it('centres hex tiles and leaves a physical gap between staggered neighbours', () => {
-    const p=doc();p.layout={rows:2,columns:3,tileSize:20,gap:2,footprint:'hex'};p.shape.rotation=37;
+    const p=doc();Object.assign(p.layout,{rows:2,columns:3,tileSize:20,gap:2,footprint:'hex'});p.shape.rotation=37;
     const panel=generatePanel(p),[a,b]=panel.tiles,c=panel.tiles[3];
     expect(panel.width).toBeCloseTo(75);expect(panel.height).toBeCloseTo(42.14657);
     expect(b.center[0]-a.center[0]).toBeCloseTo(22);expect(c.center[0]-a.center[0]).toBeCloseTo(11);

@@ -1,9 +1,10 @@
 import { validateProject } from './project.js';
-import { activeCells, footprintDimensions, footprintRing, gridMetrics } from './layout.js';
+import { activeCells, footprintDimensions, footprintRing, gridMetrics, organicCell } from './layout.js';
 import { buildForm } from './forms.js';
 import { fieldValue } from './fields.js';
 import { tileVariation } from './variation.js';
 import { buildSponge } from './sponge.js';
+import { buildFlaredCup } from './flaredCup.js';
 export { fieldValue };
 
 const PREVIEW_TRIANGLE_LIMIT=1200000;
@@ -54,40 +55,46 @@ function surface({ring,add,sides,faces,shoulder,sample,detail}){
 }
 export function tilePlacement(project,row,column) {
   const {layout,shape}=project,{width,height,w,h,stepX,stepY}=gridMetrics(layout);
-  const hex=layout.footprint==='hex',triangle=layout.footprint==='triangle',pentagon=layout.footprint==='pentagon';
+  const hex=layout.footprint==='hex',triangle=layout.footprint==='triangle',pentagon=layout.footprint==='pentagon',circle=layout.footprint==='circle';
   const flip=triangle&&(row+column)%2?180:0;
   const angle=shape.family==='surface'?0:shape.rotation+(shape.alternate&&(row+column)%2?180:0);
-  const symmetry=hex?60:90,assemblyAngle=triangle?flip:pentagon?0:Math.round(angle/symmetry)*symmetry;
+  if(layout.footprint==='organic'){
+    const {x,y,w,h,ring,minX,minY}=organicCell(layout,row,column);
+    return {x,y,w,h,ring,cx:-minX,cy:-minY,assemblyAngle:0,residual:angle,transform:[1,0,0,0,0,1,0,0,0,0,1,0,x+minX,y+minY,0,1]};
+  }
+  const symmetry=circle?15:hex?60:90,assemblyAngle=triangle?flip:pentagon?0:Math.round(angle/symmetry)*symmetry;
   const co=exact(Math.cos(radians(assemblyAngle))),si=exact(Math.sin(radians(assemblyAngle)));
-  const x=-width/2+(column+(hex&&row%2?.5:0))*stepX+w/2,y=height/2-row*stepY-h/2;
-  return {x,y,w,h,assemblyAngle,residual:angle-(triangle||pentagon?0:assemblyAngle),transform:[co,si,0,0,-si||0,co,0,0,0,0,1,0,x-co*w/2+si*h/2,y-si*w/2-co*h/2,0,1]};
+  const x=-width/2+(column+((hex||circle)&&row%2?.5:0))*stepX+w/2,y=height/2-row*stepY-h/2;
+  return {x,y,w,h,ring:footprintRing(layout,[w,h]),cx:w/2,cy:h/2,assemblyAngle,residual:angle-(triangle||pentagon?0:assemblyAngle),transform:[co,si,0,0,-si||0,co,0,0,0,0,1,0,x-co*w/2+si*h/2,y-si*w/2-co*h/2,0,1]};
 }
 export function generateTile(project,row,column,trusted=false,previewDetail) {
   const p=trusted?project:validateProject(project),{rows,columns}=p.layout,hex=p.layout.footprint==='hex';
   if(!Number.isInteger(row)||row<0||row>=rows||!Number.isInteger(column)||column<0||column>=columns)throw Error('Tile index out of range');
   const sample=fieldValue(p,(column+.5)/columns,1-(row+.5)/rows);
   const {shape:s,value,rotationDelta}=tileVariation(p.shape,row,column,sample);
-  const {x,y,w,h,residual:baseAngle,transform,assemblyAngle}=tilePlacement(p,row,column),ring=footprintRing(p.layout,[w,h]),n=ring.length,b=s.baseThickness;
+  const {x,y,w,h,cx,cy,ring:fullRing,residual:baseAngle,transform,assemblyAngle}=tilePlacement(p,row,column);
+  const simple=fullRing.length>6&&previewDetail===0;
+  const ring=simple?fullRing.filter((_,i)=>i%3===0):fullRing,n=ring.length,b=s.baseThickness;
   const pose=s.family==='surface'?null:cellPose(p,row,column,sample);
   const symmetry=hex?60:90,turn=baseAngle+(pose?.turn??0)+rotationDelta;
-  const residual=(pose||rotationDelta)&&n%2===0?turn-Math.round(turn/symmetry)*symmetry:turn;
+  const residual=(pose||rotationDelta)&&n%2===0&&n<=6?turn-Math.round(turn/symmetry)*symmetry:turn;
   const sponge=s.family==='sponge'&&previewDetail!==0,perforated=s.family==='sponge'&&s.pores==='through';
   let poreDiameter;
   let height=s.minHeight+(s.maxHeight-s.minHeight)*value;
   const relief=height-b;
   const vertices=[],faces=[];
-  const add=(v,z)=>{const start=vertices.length/3;for(const [a,d] of v)vertices.push(w/2+a,h/2+d,typeof z==='function'?z((vertices.length/3)-start):z);return start;};
+  const add=(v,z)=>{const start=vertices.length/3;for(const [a,d] of v)vertices.push(cx+a,cy+d,typeof z==='function'?z((vertices.length/3)-start):z);return start;};
   const sides=(low,high,length)=>{for(let i=0;i<length;i++){const j=(i+1)%length;faces.push(low+i,low+j,high+j,low+i,high+j,high+i);}};
   const inset=s.base==='straight'?1:1-2*s.baseInset;
   const foot=ring.map(([a,d])=>[a*inset,d*inset]);
   const footStart=add(foot,0);
   if(!sponge||!perforated)for(let i=1;i<n-1;i++)faces.push(0,i+1,i);
-  const bottom=foot.map(([a,d])=>({x:w/2+a,y:h/2+d}));
+  const bottom=foot.map(([a,d])=>({x:cx+a,y:cy+d}));
   let lower=0;
   if(s.base==='step'){const lip=add(foot,b*.5);sides(lower,lip,n);lower=lip;}
   if(s.base!=='straight'){const lip=add(ring,b*.78);sides(lower,lip,n);lower=lip;}
   const shoulder=add(ring,b);sides(lower,shoulder,n);
-  const bounded=n===3||n===5,step=360/n,capAngle=bounded?residual-Math.round(residual/step)*step:residual;
+  const bounded=n!==4&&n!==6,step=360/n,capAngle=bounded?residual-Math.round(residual/step)*step:residual;
   const co=exact(Math.cos(radians(capAngle))),si=exact(Math.sin(radians(capAngle)));
   const rotated=(a,d)=>[co*a-si*d,si*a+co*d];
   const ox=w*s.offsetX,oy=h*s.offsetY,offsetCos=exact(Math.cos(radians(residual))),offsetSin=exact(Math.sin(radians(residual)));
@@ -104,7 +111,12 @@ export function generateTile(project,row,column,trusted=false,previewDetail) {
   };
   const capPoint=(a,d)=>{const [u,v]=rotated(a,d);return [offset[0]+u,offset[1]+v];};
   let handled;
-  if(sponge){
+  if(simple)handled=false;
+  else if(s.family==='flared'&&previewDetail!==0){
+    const angle=pose?leanAngle:radians(residual);
+    buildFlaredCup({shape:s,ring,shoulder,add,sides,faces,offset,direction:[Math.cos(angle),Math.sin(angle)],b,height,detail:previewDetail??s.detail});
+    handled=true;
+  }else if(sponge){
     poreDiameter=buildSponge({shape:s,ring,footStart,inset,shoulder,offset,residual,b,height,row,column,detail:previewDetail??s.detail,add,sides,faces});
     handled=true;
   }else if(s.family==='surface'){
@@ -120,7 +132,8 @@ export function generateTile(project,row,column,trusted=false,previewDetail) {
   if(!handled&&s.family==='peak'){
     const peak=add(fit([offset]),height);for(let i=0;i<n;i++)faces.push(shoulder+i,shoulder+(i+1)%n,peak);
   }else if(!handled&&s.family==='coral'){
-    const subdivisions=previewDetail===undefined?(bounded?4:24/n):Math.min(bounded?4:24/n,previewDetail+2),length=n*subdivisions;
+    const resolution=n>6?1:bounded?4:24/n;
+    const subdivisions=previewDetail===undefined?resolution:Math.min(resolution,previewDetail+2),length=n*subdivisions;
     // Rotate the scallop profile through a fixed radial parameterization. Turning
     // the mouth's vertices across their shoulder sectors can fold the sidewalls.
     const waves=Array.from({length},(_,i)=>Math.cos((i*2*Math.PI/length-radians(residual))*s.lobes)),maxWave=Math.max(...waves);
@@ -156,7 +169,7 @@ export function generateTile(project,row,column,trusted=false,previewDetail) {
   }
   const positions=new Float32Array(faces.length*3);
   for(let i=0;i<faces.length;i++){const at=faces[i]*3;positions[i*3]=vertices[at];positions[i*3+1]=vertices[at+1];positions[i*3+2]=vertices[at+2];}
-  return {id:`R${String(row+1).padStart(2,'0')}-C${String(column+1).padStart(2,'0')}`,row,column,height,value,positions,transform,bottom,center:[x,y],assemblyAngle,baseThickness:b,baseInset:s.baseInset,taper:s.taper,...(s.family==='sponge'?{perforated,poreDiameter}:null)};
+  return {id:`R${String(row+1).padStart(2,'0')}-C${String(column+1).padStart(2,'0')}`,row,column,height,value,positions,transform,bottom,center:[x,y],assemblyAngle,baseThickness:b,baseInset:s.baseInset,taper:s.taper,dimensions:[w,h,height],...(p.layout.footprint==='organic'?{labelSize:Math.min(w,h)}:null),...(s.family==='sponge'?{perforated,poreDiameter}:null)};
 }
 export function validateMesh(positions) {
   const errors=[],min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
@@ -205,11 +218,11 @@ export function generatePanel(project) {
   return {...panel,positions,tiles};
 }
 export function printWarnings(project,tile) {
-  const {layout,shape,print}=project,warnings=[],[w,d]=footprintDimensions(layout);
+  const {layout,shape,print}=project,warnings=[],[w,d]=tile.dimensions??footprintDimensions(layout);
   if(w>print.bedX||d>print.bedY||tile.height>print.bedZ)warnings.push('Part exceeds the selected printer build volume.');
   else if(w>print.bedX-2*print.margin||d>print.bedY-2*print.margin)warnings.push('Part does not fit inside the packed plate margin.');
   if(shape.family==='peak')warnings.push('Sharp peak: tip fidelity depends on nozzle and layer settings.');
-  if(shape.family==='coral')warnings.push('Inspect the coral rim and low cup layers in your slicer.');
+  if(shape.family==='coral'||shape.family==='flared')warnings.push('Inspect the coral rim and low cup layers in your slicer.');
   if(shape.family==='sponge'){
     warnings.push('Inspect the pore walls, openings and overhangs in your slicer.');
     if(tile.poreDiameter<Math.max(print.minFeature,print.nozzle*2))warnings.push('Some pore openings are narrower than the print profile advisory.');

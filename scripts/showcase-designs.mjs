@@ -25,6 +25,9 @@ export const designs=[
     layout:{rows:10,columns:13,tileSize:38,gap:1.6,silhouette:'oval'},shape:{pose:'flow',variation:.85,maxHeight:40,taper:.85,offsetX:0,offsetY:0},
     colors:['#bfe8dc','#7bbaa9','#519a90','#26737b','#215267'],view:{background:'#dce6e0',lightAngle:170},
   }),
+  study('coral-shoal','coral-shoal','Coral Shoal','Tilted coral cups packed on irregular cells',{
+    colors:['#eee1c7','#e49576','#ce694e','#a73940','#762c47'],view:{background:'#ece7df',lightAngle:148},
+  }),
   study('sponge-bed','sponge-bed','Sponge Bed','Irregular clusters with real through-pores',{
     shape:{pores:'through'},colors:['#e6ba9e','#d9a183','#c58a72','#b27363'],view:{background:'#ede1d9',lightAngle:150},
   }),
@@ -43,6 +46,9 @@ export const designs=[
   study('basalt','paper-current','Basalt Pleats','Directionally aligned ridges in staggered hexagons',{
     layout:{rows:12,columns:16,footprint:'hex',gap:1.2},shape:{family:'ridge',taper:.62,ridge:.75,pose:'flow',variation:.85,rotation:14,minHeight:6,maxHeight:44},
     field:{angle:68,frequency:2.15,warp:1.3},colors:['#a0a8b2','#7c899d','#606d85','#4a5369','#31374b'],view:{background:'#d9dce3',lightAngle:140},
+  }),
+  study('pebble-circles','pebble-circles','Pebble Circles','Round bases in a staggered radial composition',{
+    layout:{rows:12,columns:15},colors:['#d6d6bf','#b5bdad','#8c9e94','#65877c','#426962'],view:{background:'#dee3d9',lightAngle:136},
   }),
   study('pool','rain-on-stone','Still Pool','A continuous interference pattern on hexagonal cells',{
     layout:{rows:13,columns:14,footprint:'hex',silhouette:'diamond',gap:.7},shape:{family:'surface',minHeight:5,maxHeight:55,detail:3},

@@ -91,7 +91,7 @@ describe('coral sponge',()=>{
     expect(stl.length).toBe(84+tile.positions.length/9*50);
     const archive=unzipSync(await buildPackage(p,{packed:true}));
     const manifest=JSON.parse(strFromU8(archive['manifest.json']));
-    expect(manifest.projectVersion).toBe(5);expect(manifest.unmarked).toBe(6);
+    expect(manifest.projectVersion).toBe(6);expect(manifest.unmarked).toBe(6);
     expect(manifest.parts[0].mark).toMatchObject({marked:false,reason:expect.stringContaining('Through-pores')});
     expect(strFromU8(archive['assembly-rear.svg'])).toContain('UNMARKED');
   });

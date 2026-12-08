@@ -24,7 +24,7 @@ const PROFILE_CONTROLS={
   taper:['Taper',.05,.95,.01],detail:['Profile detail',1,3,1],
   lobes:['Profile repeats',3,12,1],cupDepth:['Cup depth',.1,.85,.01],ridge:['Ridge sharpness',.05,.9,.01],
 };
-const shapeControls=family=>FORM_CONTROLS[family]??(['peak','surface'].includes(family)?[]:family==='coral'?['taper','cupDepth','lobes']:family==='sponge'?['taper','cupDepth','lobes','detail']:family==='ridge'?['taper','ridge']:['taper']);
+const shapeControls=family=>FORM_CONTROLS[family]??(['peak','surface'].includes(family)?[]:family==='flared'?['taper','cupDepth','detail']:family==='coral'?['taper','cupDepth','lobes']:family==='sponge'?['taper','cupDepth','lobes','detail']:family==='ridge'?['taper','ridge']:['taper']);
 
 export default function App({initialProject=null,linkError=null}) {
   const { project, update, replace, undo, redo, canUndo, canRedo, beginEdit, endEdit, saveState, recovery, resumeAutosave, validationError, clearValidation } = useProject(initialProject);
@@ -141,6 +141,11 @@ export default function App({initialProject=null,linkError=null}) {
       </div>
       <Section number="01" title="Layout" onRandomize={()=>randomize('layout')} onReset={()=>replace({...project,layout:createDefaultProject().layout})}>
         {select('layout','footprint','Footprint',FOOTPRINTS)}
+        {project.layout.footprint==='organic'&&<>
+          {slider('layout','cellJitter','Cell irregularity',0,1,.05)}
+          {slider('layout','cellSeed','Cell seed',0,4294967295,1)}
+          <p className="control-note">Cells vary in size. Tile size sets their average pitch; part IDs still follow the original grid.</p>
+        </>}
         {select('layout','silhouette','Silhouette',SILHOUETTES)}
         {project.layout.silhouette==='stencil'&&<div className="stencil-controls">
           <label className="stencil-label">Load stencil image<input type="file" accept="image/png,image/jpeg,image/webp" onChange={importStencil}/></label>
@@ -161,14 +166,18 @@ export default function App({initialProject=null,linkError=null}) {
         {slider('shape','maxHeight','Maximum height',1,200,1,'mm')}
         {shapeControls(family).map(key=>{
           const [label,...args]=PROFILE_CONTROLS[key];
-          const coral=['coral','sponge'].includes(family);
+          const coral=['coral','sponge','flared'].includes(family);
           return slider('shape',key,coral&&key==='taper'?'Mouth width':coral&&key==='lobes'?'Coral lobes':label,...args);
         })}
+        {family==='flared'&&<>
+          {slider('shape','rimThickness','Rim thickness',.6,5,.05,'mm')}
+          {slider('shape','rimTilt','Rim tilt',0,.85,.05)}
+        </>}
         {family==='sponge'&&<>
           {select('shape','pores','Pore type',[['cups','Closed cups'],['through','Through-pores']])}
           <p className="control-note">Several mouths grow from each tile. Through-pores open at the rear and use manual assembly labels instead of engraving.</p>
         </>}
-        {['peak','ridge','taper','coral','cone','mushroom','sponge'].includes(family)&&<>{slider('shape','offsetX','Offset X',-.45,.45,.01)}{slider('shape','offsetY','Offset Y',-.45,.45,.01)}</>}
+        {['peak','ridge','taper','coral','cone','mushroom','sponge','flared'].includes(family)&&<>{slider('shape','offsetX','Offset X',-.45,.45,.01)}{slider('shape','offsetY','Offset Y',-.45,.45,.01)}</>}
         {family==='surface'?<>
           {slider('shape','detail','Surface detail',1,3,1)}
           <p className="control-note">Samples one pattern across the panel. Each tile is still a separate solid, with the gap set in Layout.</p>

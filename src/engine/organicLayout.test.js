@@ -1,0 +1,52 @@
+import { expect, test } from 'vitest';
+import { unzipSync, strFromU8 } from 'fflate';
+import { encodeDesignHash, decodeDesignHash } from '../share.js';
+import { buildPackage } from '../export/fabrication.js';
+import { generatePanel, generateTile, panelPlan, tilePlacement, validateMesh } from './geometry.js';
+import { organicCells } from './organicLayout.js';
+import { PRESETS, createDefaultProject } from './project.js';
+
+const shoal=()=>structuredClone(PRESETS.find(p=>p.id==='coral-shoal').project);
+
+test('irregular cells vary, stay inside the panel and preserve the requested separation',()=>{
+  for(const [tileSize,gap] of [[5,20],[36,.65],[200,.5]]){
+    const {layout}=shoal();Object.assign(layout,{rows:6,columns:7,tileSize,gap});
+    const {cells,width,height}=organicCells(layout);
+    expect(new Set(cells.map(p=>p.w.toFixed(3))).size).toBeGreaterThan(20);
+    for(const [i,a] of cells.entries()){
+      for(const [x,y] of a.ring){expect(Math.abs(x+a.x)).toBeLessThanOrEqual(width/2+1e-7);expect(Math.abs(y+a.y)).toBeLessThanOrEqual(height/2+1e-7);}
+      for(const b of cells.slice(i+1)){
+        const d=Math.hypot(b.x-a.x,b.y-a.y),nx=(b.x-a.x)/d,ny=(b.y-a.y)/d;
+        const max=Math.max(...a.ring.map(([x,y])=>x*nx+y*ny)),min=Math.min(...b.ring.map(([x,y])=>d+x*nx+y*ny));
+        if(min-max<gap-1e-7)throw Error(`Cell separation ${min-max} is below ${gap}`);
+      }
+    }
+  }
+});
+
+test('flared cups preserve exact packing bounds, valid mesh and IDs after masking',async()=>{
+  const p=shoal();Object.assign(p.layout,{rows:3,columns:3});
+  const a=generateTile(p,1,1);expect(validateMesh(a.positions).valid).toBe(true);
+  p.layout.silhouette='oval';const tile=generateTile(p,1,1);expect(tile.positions).toEqual(a.positions);
+  const {min,max}=validateMesh(tile.positions).bounds;
+  for(let i=0;i<3;i++){expect(min[i]).toBeCloseTo(0,4);expect(max[i]).toBeCloseTo(tile.dimensions[i],4);}
+  expect(decodeDesignHash(encodeDesignHash(p))).toEqual(p);
+  p.layout.silhouette='full';
+  const files=unzipSync(await buildPackage(p,{packed:true,group:'mixed'}));
+  const manifest=JSON.parse(strFromU8(files['manifest.json']));
+  expect(manifest.parts).toHaveLength(9);
+  expect(new Set(manifest.parts.map(p=>p.dimensions[0])).size).toBe(9);
+  expect(manifest.parts.some(p=>p.mark.marked)).toBe(true);
+  expect(strFromU8(files['assembly-rear.svg'])).toContain('R02-C02');
+});
+
+test('circles use staggered centers and dense detailed previews remain bounded',()=>{
+  const p=createDefaultProject();Object.assign(p.layout,{footprint:'circle',rows:5,columns:6,tileSize:30,gap:2});
+  const a=tilePlacement(p,0,0),b=tilePlacement(p,1,0);
+  expect(Math.hypot(a.x-b.x,a.y-b.y)).toBeCloseTo(32);
+  expect(generatePanel(p).tiles).toHaveLength(30);
+  Object.assign(p.layout,{rows:100,columns:100});
+  Object.assign(p.shape,{family:'surface',base:'step',detail:3});
+  const plan=panelPlan(p,true);
+  expect(plan.first.positions.length/9*plan.count).toBeLessThanOrEqual(1200000);
+});

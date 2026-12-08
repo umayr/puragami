@@ -2,6 +2,7 @@ import React, { Component, forwardRef, useEffect, useImperativeHandle, useMemo, 
 import { Canvas, useThree } from '@react-three/fiber';
 import { BufferGeometry, BufferAttribute, CanvasTexture, Color, EdgesGeometry, SRGBColorSpace, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { colorIndex } from './engine/project.js';
 
 function Controls({panel,mode,fitToken}) {
@@ -28,10 +29,13 @@ function Controls({panel,mode,fitToken}) {
 }
 function Chunk({panel,start,end,project,onSelect}) {
   const invalidate=useThree(s=>s.invalidate);
+  const smooth=project.shape.family==='flared'&&!panel.simplified&&panel.count<=480;
   const geometry=useMemo(()=>{
     const first=panel.tiles[start],last=panel.tiles[end-1],g=new BufferGeometry();
-    g.setAttribute('position',new BufferAttribute(panel.positions.slice(first.start*3,(last.start+last.count)*3),3));g.computeVertexNormals();g.computeBoundingSphere();return g;
-  },[panel,start,end]);
+    g.setAttribute('position',new BufferAttribute(panel.positions.slice(first.start*3,(last.start+last.count)*3),3));
+    if(smooth)toCreasedNormals(g,Math.PI/3);else g.computeVertexNormals();
+    g.computeBoundingSphere();return g;
+  },[panel,start,end,smooth]);
   useEffect(()=>()=>geometry.dispose(),[geometry]);
   useEffect(()=>{
     let attribute=geometry.getAttribute('color');
