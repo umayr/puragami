@@ -19,14 +19,15 @@ function clip(ring,nx,ny,limit){
   return out.filter((p,i)=>{const q=out[(i+out.length-1)%out.length];return Math.hypot(p[0]-q[0],p[1]-q[1])>1e-8;});
 }
 
-function rounded(ring){
+function rounded(ring,rounding){
+  const trim=.13*rounding;
   // Two corner cuts followed by uniform angular sampling preserve convexity
   // and a constant mesh stride, while keeping every point inside its cell.
   const cut=poly=>poly.flatMap(([x,y],i)=>{
-    const [u,v]=poly[(i+1)%poly.length];return [[mix(x,u,.13),mix(y,v,.13)],[mix(x,u,.87),mix(y,v,.87)]];
+    const [u,v]=poly[(i+1)%poly.length];return [[mix(x,u,trim),mix(y,v,trim)],[mix(x,u,1-trim),mix(y,v,1-trim)]];
   });
   const poly=cut(cut(ring));
-  const curvature=.035/Math.max(...poly.map(p=>Math.hypot(...p)));
+  const curvature=.035*rounding/Math.max(...poly.map(p=>Math.hypot(...p)));
   const planes=poly.map(([x,y],i)=>{
     const [a,b]=poly[(i+1)%poly.length],norm=Math.hypot(b-y,a-x),nx=(b-y)/norm,ny=(x-a)/norm;
     return [nx,ny,nx*x+ny*y];
@@ -46,7 +47,7 @@ function rounded(ring){
 
 export function organicCells(layout){
   if(cache.has(layout))return cache.get(layout);
-  const {rows,columns,tileSize,gap,cellSeed,cellJitter}=layout;
+  const {rows,columns,tileSize,gap,cellSeed,cellJitter,cellRounding=1}=layout;
   const pitch=tileSize+gap,width=columns*pitch-gap,height=rows*pitch-gap;
   const jitter=tileSize*.39*cellJitter;
   // A low-frequency component varies the local density without letting a site
@@ -71,7 +72,7 @@ export function organicCells(layout){
       const limit=d*(d-gap)/2;
       if(ring.some(([u,v])=>nx*u+ny*v>limit))ring=clip(ring,nx,ny,limit);
     }
-    ring=rounded(ring);
+    ring=rounded(ring,cellRounding);
     const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]);
     const minX=Math.min(...xs),minY=Math.min(...ys);
     return {x,y,minX,minY,w:Math.max(...xs)-minX,h:Math.max(...ys)-minY,ring};

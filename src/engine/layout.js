@@ -12,6 +12,7 @@ const LOW=Math.min(...PENTAGON.map(p=>p[1])),HIGH=Math.max(...PENTAGON.map(p=>p[
 export const FOOTPRINTS=[['square','Square'],['hex','Hexagon'],['triangle','Triangle'],['pentagon','Pentagon'],['circle','Circle'],['organic','Irregular cells']];
 export const SILHOUETTES=[['full','Full grid'],['oval','Oval'],['diamond','Diamond'],['islands','Archipelago'],['stencil','Image stencil']];
 export const STENCIL_SIZE=48;
+export const minimumGap=footprint=>footprint==='organic'?.25:.5;
 export function footprintDimensions(layout){
   const {tileSize:s,footprint}=layout;
   return [s,footprint==='hex'?2*s/SQRT3:footprint==='triangle'?s*SQRT3/2:footprint==='pentagon'?s*(HIGH-LOW)/XS:s];

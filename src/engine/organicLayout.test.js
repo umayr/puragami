@@ -4,7 +4,7 @@ import { encodeDesignHash, decodeDesignHash } from '../share.js';
 import { buildPackage } from '../export/fabrication.js';
 import { generatePanel, generateTile, panelPlan, tilePlacement, validateMesh } from './geometry.js';
 import { organicCells } from './organicLayout.js';
-import { PRESETS, createDefaultProject } from './project.js';
+import { PRESETS, createDefaultProject, validateProject } from './project.js';
 
 const shoal=()=>structuredClone(PRESETS.find(p=>p.id==='coral-shoal').project);
 
@@ -20,7 +20,7 @@ test('V5 sponge projects keep their geometry and assignments',()=>{
 });
 
 test('irregular cells vary, stay inside the panel and preserve the requested separation',()=>{
-  for(const [tileSize,gap] of [[5,20],[36,.65],[200,.5]]){
+  for(const [tileSize,gap] of [[5,20],[36,.25],[200,.25]]){
     const {layout}=shoal();Object.assign(layout,{rows:6,columns:7,tileSize,gap});
     const {cells,width,height}=organicCells(layout);
     expect(new Set(cells.map(p=>p.w.toFixed(3))).size).toBeGreaterThan(20);
@@ -33,6 +33,23 @@ test('irregular cells vary, stay inside the panel and preserve the requested sep
       }
     }
   }
+});
+
+test('Coral Shoal closes visible seams without changing print clearance or old V6 links',()=>{
+  const now=shoal(),previous=structuredClone(now);
+  previous.layout.gap=.65;delete previous.layout.cellRounding;
+  const fill=layout=>{
+    const {cells,width,height}=organicCells(layout);
+    return cells.reduce((sum,{ring})=>sum+ring.reduce((area,[x,y],i)=>{
+      const [u,v]=ring[(i+1)%ring.length];return area+(x*v-y*u)/2;
+    },0),0)/(width*height);
+  };
+  expect(validateProject(previous).layout.cellRounding).toBe(1);
+  expect(now.print.spacing).toBe(previous.print.spacing);
+  expect(fill(now.layout)-fill(validateProject(previous).layout)).toBeGreaterThan(.02);
+  const newTile=generateTile(now,2,3),oldTile=generateTile(previous,2,3);
+  expect(newTile.id).toBe(oldTile.id);expect(validateMesh(newTile.positions).valid).toBe(true);
+  now.layout.footprint='triangle';expect(()=>validateProject(now)).toThrow(/Gap/);
 });
 
 test('flared cups preserve exact packing bounds, valid mesh and IDs after masking',async()=>{
