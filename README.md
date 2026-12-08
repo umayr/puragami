@@ -38,7 +38,7 @@ npm run test:e2e        # builds and serves a production copy on port 4180
 
 Vite+ handles the dev server, build, JS lint, formatting, and unit tests via the repo-local `vp` binary; no global install is needed. Styles still use Stylelint. Run `npm exec -- vp --help` for direct commands. The coverage report includes all `src/` JavaScript and JSX, even untouched modules. Open `coverage/index.html` or use `coverage/coverage-summary.json` and `coverage/lcov.info`. CI enforces project-wide minimums plus per-file floors for engine, fabrication, and selected pure helpers, and uploads the report as a workflow artifact.
 
-The [Playwright product journey](e2e/product.spec.js) covers the showcase, editing, sharing, local saves, and fabrication. Smaller browser checks cover native templates, responsive controls, and recovery. For an existing **production** preview, set `PLAYWRIGHT_BASE_URL` instead of starting a second server. Pull requests and pushes to `main` run formatting, JavaScript and CSS lint, unit tests with coverage, and production Playwright checks on Chromium, Firefox, and WebKit. They never deploy.
+The [Playwright product journey](e2e/product.spec.js) covers the showcase, editing, sharing, local saves, and fabrication. Smaller browser checks cover native templates, responsive controls, and recovery. For an existing **production** preview, set `PLAYWRIGHT_BASE_URL` instead of starting a second server. Pull requests and pushes to `main` run formatting, JavaScript and CSS lint, unit tests with coverage, and production Playwright checks on Chromium, Firefox, and WebKit. Only successful post-merge CI can trigger an automatic deployment.
 
 ### Code map
 
@@ -58,7 +58,7 @@ npm run verify:release
 
 `test:all` builds the static site in `dist/` and runs the local quality and browser checks. `verify:release` checks Pages-style subpath routing, showcase links, the 3D worker, the offline catalog, and bundled notices. To refresh showcase images, build and start preview, run `node scripts/build-showcase.mjs`, then build again. Track the generated gallery HTML and WebPs, not `dist/` or test reports.
 
-On GitHub, set **Settings → Pages → Source** to **GitHub Actions**. In **Actions → Deploy GitHub Pages**, manually run the workflow on `main`. It runs the same checks as PRs before uploading `dist/`. Open the deployment URL and smoke-test the showcase, a shared design, and the filament picker. The npm package is private; only the source repository and static site are intended for publication.
+On GitHub, set **Settings → Pages → Source** to **GitHub Actions**. When a PR merges to `main`, **Deploy GitHub Pages** waits for CI on the merged revision to pass, then builds and publishes `dist/`. Unmerged PRs, direct pushes, and revisions superseded by a newer `main` do not deploy automatically. To release `main` on demand, run the same workflow manually from **Actions**; it runs CI before publishing. Open the deployment URL and smoke-test the showcase, a shared design, and the filament picker. The npm package is private; only the source repository and static site are intended for publication.
 
 ## License and filament data
 
