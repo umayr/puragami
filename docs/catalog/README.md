@@ -2,12 +2,12 @@
 
 The [comparison matrix](coverage.tsv) covers 167 public product listings from pages 1–5 of the [all-products collection](https://www.paragami.com/collections/all); page 6 was empty. The read-only audit reviewed a representative public thumbnail for each distinct title, and checked product detail pages where the listing badge was ambiguous. It included no vendor file packages, no model replication, and no physical print analysis.
 
-| Scope | Count |
-| --- | ---: |
-| Distinct design variants | 125 |
-| Advertised 3D export / paper-only variants | 55 / 70 |
+| Scope                                                   |        Count |
+| ------------------------------------------------------- | -----------: |
+| Distinct design variants                                |          125 |
+| Advertised 3D export / paper-only variants              |      55 / 70 |
 | Visual family analogue / partial / unsupported geometry | 21 / 93 / 11 |
-| Bundle / non-design entries | 1 / 2 |
+| Bundle / non-design entries                             |        1 / 2 |
 
 Obvious format and single-colour duplicates are grouped. Numbered, M/XL, named kit and tile versions remain distinct. All titles, source pages and direct product URLs are retained in the TSV. The suggested combinations of shape, footprint, pattern and pose are starting points, **not individually validated recipes**. `analogue_rendered` identifies an original corresponding exhibit; otherwise no per-row render or print guarantee is implied.
 

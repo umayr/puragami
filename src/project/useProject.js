@@ -1,0 +1,180 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createDefaultProject, validateProject } from '../engine/project.js';
+import { storedProject } from './storage.js';
+import { editProject, pushHistory, travelHistory, sameProject, emptyHistory } from './edits.js';
+
+let saveQueue = Promise.resolve();
+export function useProject(initialProject = null) {
+  const [project, setProject] = useState(() => initialProject ?? createDefaultProject()),
+    [saveStatus, setSaveState] = useState(initialProject ? 'Shared copy' : 'Loading'),
+    [savedProject, setSavedProject] = useState(null),
+    [hydrated, setHydrated] = useState(false),
+    [validationError, setValidationError] = useState(null),
+    [availability, setAvailability] = useState({ canUndo: false, canRedo: false });
+  const [recovery, setRecovery] = useState(null),
+    [autosaveBlocked, setAutosaveBlocked] = useState(false);
+  const current = useRef(project),
+    history = useRef(emptyHistory()),
+    gesture = useRef(null),
+    dirty = useRef(false);
+  useEffect(() => {
+    if (initialProject) return;
+    let active = true;
+    storedProject()
+      .then((record) => {
+        if (!active) return;
+        const value = record.value;
+        if (record.exists) {
+          try {
+            const restored = validateProject(value);
+            if (!dirty.current) {
+              current.current = restored;
+              setProject(restored);
+              setSavedProject(restored);
+            }
+          } catch (error) {
+            setRecovery({
+              raw: value,
+              hasOriginal: true,
+              message: `The saved project could not be opened: ${error.message}. Its original data has been preserved.`,
+            });
+            setAutosaveBlocked(true);
+            setSaveState('Autosave needs recovery');
+            return;
+          }
+        }
+        setSaveState('Saved locally');
+      })
+      .catch(() => {
+        if (active) {
+          setSaveState('Local save unavailable');
+          setAutosaveBlocked(true);
+          setRecovery({
+            raw: null,
+            message:
+              'Local storage could not be read. Editing and project downloads still work. Autosave is paused to protect any existing project.',
+          });
+        }
+      })
+      .finally(() => {
+        if (active) setHydrated(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialProject]);
+  useEffect(() => {
+    if (initialProject || !hydrated || autosaveBlocked) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      setSaveState('Saving');
+      // Opening a database may finish out of order. Serialize complete writes and
+      // check revision again before creating the transaction, not just its label.
+      saveQueue = saveQueue.catch(() => {}).then(() => storedProject(project, () => active));
+      saveQueue
+        .then(() => {
+          if (active) {
+            setSavedProject(project);
+            setSaveState('Saved locally');
+          }
+        })
+        .catch(() => {
+          if (active) setSaveState('Local save unavailable');
+        });
+    }, 450);
+    return () => {
+      clearTimeout(timer);
+      active = false;
+    };
+  }, [project, hydrated, autosaveBlocked, initialProject]);
+  const recordHistory = useCallback((next) => {
+    history.current = next;
+    setAvailability({ canUndo: next.past.length > 0, canRedo: next.future.length > 0 });
+  }, []);
+  const apply = useCallback(
+    (value) => {
+      try {
+        const next = validateProject(value),
+          before = current.current;
+        if (sameProject(next, before)) return;
+        if (!gesture.current) recordHistory(pushHistory(history.current, before));
+        current.current = next;
+        dirty.current = true;
+        setProject(next);
+        setValidationError(null);
+      } catch (error) {
+        setValidationError(error.message);
+      }
+    },
+    [recordHistory],
+  );
+  const endEdit = useCallback(() => {
+    const before = gesture.current;
+    gesture.current = null;
+    if (before && !sameProject(before, current.current)) {
+      recordHistory(pushHistory(history.current, before));
+    }
+  }, [recordHistory]);
+  const update = useCallback(
+    (group, key, value) => {
+      apply(editProject(current.current, group, key, value));
+    },
+    [apply],
+  );
+  const travel = useCallback(
+    (direction) => {
+      endEdit();
+      const next = travelHistory(history.current, current.current, direction);
+      if (!next) return;
+      current.current = next.project;
+      dirty.current = true;
+      setProject(next.project);
+      setValidationError(null);
+      recordHistory(next.history);
+    },
+    [endEdit, recordHistory],
+  );
+  // Complete pointer drags even when released outside an input.
+  useEffect(() => {
+    window.addEventListener('pointerup', endEdit);
+    window.addEventListener('blur', endEdit);
+    return () => {
+      window.removeEventListener('pointerup', endEdit);
+      window.removeEventListener('blur', endEdit);
+    };
+  }, [endEdit]);
+  useEffect(() => {
+    const listener = (e) => {
+      if (
+        !(e.metaKey || e.ctrlKey) ||
+        e.key.toLowerCase() !== 'z' ||
+        /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)
+      )
+        return;
+      e.preventDefault();
+      travel(e.shiftKey ? 'redo' : 'undo');
+    };
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, [travel]);
+  return {
+    project,
+    update,
+    replace: apply,
+    undo: () => travel('undo'),
+    redo: () => travel('redo'),
+    ...availability,
+    beginEdit: () => {
+      if (!gesture.current) gesture.current = current.current;
+    },
+    endEdit,
+    saveState: saveStatus === 'Saved locally' && savedProject !== project ? 'Saving' : saveStatus,
+    recovery,
+    resumeAutosave: () => {
+      setRecovery(null);
+      setAutosaveBlocked(false);
+    },
+    validationError,
+    clearValidation: () => setValidationError(null),
+  };
+}

@@ -1,87 +1,179 @@
 import { unzipSync, strToU8 } from 'fflate';
 
-const CONFIG={bambu:'Metadata/project_settings.config',prusa:'Metadata/Slic3r_PE.config'};
-const MARKER={bambu:'Metadata/model_settings.config',prusa:'Metadata/Slic3r_PE_model.config'};
-const APPLICATION={bambu:'BambuStudio-02.09.02.62',prusa:'PrusaSlicer-2.9.7'};
-export const MAX_TEMPLATE_BYTES=16*1024*1024;
-const MAX_SETTINGS_BYTES=512*1024;
-const secret=/^(?:print_host|printhost(?:_[a-z0-9]+)*|host(?:_type|_url|_address|_name)|(?:printer_)?(?:ip_address|access_code|api_key|password|token|serial_number|certificate|client_cert|device_id))(?:$|_)/i;
-const volatile=/^(?:filament_map(?:_\d+)?|filament_map_mode|ams_(?:mapping|slot|tray).*|bed_custom_(?:model|texture)|physical_printer(?:_settings_id|_name)?)$/i;
-const exec=/^post_process(?:$|_)/i;
-const allowedKey=key=>!secret.test(key)&&!volatile.test(key)&&!exec.test(key);
-const display=value=>String(value??'').trim().replace(/^"|"$/g,'').slice(0,120);
-const n=value=>typeof value==='string'&&value.trim()===''?NaN:Number(value);
-function points(value){
-  const items=Array.isArray(value)?value:String(value??'').split(',');
-  return items.filter(s=>String(s).trim()).map(item=>{
-    const m=String(item).trim().match(/^(-?\d+(?:\.\d+)?)x(-?\d+(?:\.\d+)?)$/i);
-    if(!m)throw Error('Template has an unsupported bed polygon. Use a rectangular FFF profile.');
-    return [Number(m[1]),Number(m[2])];
-  });
+const CONFIG = { bambu: 'Metadata/project_settings.config', prusa: 'Metadata/Slic3r_PE.config' };
+const MARKER = {
+  bambu: 'Metadata/model_settings.config',
+  prusa: 'Metadata/Slic3r_PE_model.config',
+};
+const APPLICATION = { bambu: 'BambuStudio-02.09.02.62', prusa: 'PrusaSlicer-2.9.7' };
+export const MAX_TEMPLATE_BYTES = 16 * 1024 * 1024;
+const MAX_SETTINGS_BYTES = 512 * 1024;
+const secret =
+  /^(?:print_host|printhost(?:_[a-z0-9]+)*|host(?:_type|_url|_address|_name)|(?:printer_)?(?:ip_address|access_code|api_key|password|token|serial_number|certificate|client_cert|device_id))(?:$|_)/i;
+const volatile =
+  /^(?:filament_map(?:_\d+)?|filament_map_mode|ams_(?:mapping|slot|tray).*|bed_custom_(?:model|texture)|physical_printer(?:_settings_id|_name)?)$/i;
+const exec = /^post_process(?:$|_)/i;
+const allowedKey = (key) => !secret.test(key) && !volatile.test(key) && !exec.test(key);
+const display = (value) =>
+  String(value ?? '')
+    .trim()
+    .replace(/^"|"$/g, '')
+    .slice(0, 120);
+const n = (value) => (typeof value === 'string' && value.trim() === '' ? NaN : Number(value));
+function points(value) {
+  const items = Array.isArray(value) ? value : String(value ?? '').split(',');
+  return items
+    .filter((s) => String(s).trim())
+    .map((item) => {
+      const m = String(item)
+        .trim()
+        .match(/^(-?\d+(?:\.\d+)?)x(-?\d+(?:\.\d+)?)$/i);
+      if (!m)
+        throw Error('Template has an unsupported bed polygon. Use a rectangular FFF profile.');
+      return [Number(m[1]), Number(m[2])];
+    });
 }
-function rectangle(value){
-  const p=points(value),xs=[...new Set(p.map(q=>q[0]))],ys=[...new Set(p.map(q=>q[1]))];
-  if(xs.length!==2||ys.length!==2||new Set(p.map(q=>q.join(','))).size!==4||p.some(([x,y],i)=>x!==p[(i+1)%p.length][0]&&y!==p[(i+1)%p.length][1]))throw Error('Native export supports rectangular FFF beds. Use portable export for this profile.');
-  const x=Math.min(...xs),y=Math.min(...ys);
-  return {originX:x,originY:y,bedX:Math.max(...xs)-x,bedY:Math.max(...ys)-y};
+function rectangle(value) {
+  const p = points(value),
+    xs = [...new Set(p.map((q) => q[0]))],
+    ys = [...new Set(p.map((q) => q[1]))];
+  if (
+    xs.length !== 2 ||
+    ys.length !== 2 ||
+    new Set(p.map((q) => q.join(','))).size !== 4 ||
+    p.some(([x, y], i) => x !== p[(i + 1) % p.length][0] && y !== p[(i + 1) % p.length][1])
+  )
+    throw Error(
+      'Native export supports rectangular FFF beds. Use portable export for this profile.',
+    );
+  const x = Math.min(...xs),
+    y = Math.min(...ys);
+  return { originX: x, originY: y, bedX: Math.max(...xs) - x, bedY: Math.max(...ys) - y };
 }
-function keepOuts(value,bed){
-  const p=points(value);if(!p.length)return [];
-  if(p.length%4)throw Error('This Bambu template has an unsupported bed exclusion area.');
-  const out=[];
-  for(let i=0;i<p.length;i+=4){
-    const rect=rectangle(p.slice(i,i+4).map(q=>q.join('x')));
-    out.push({x:rect.originX-bed.originX,y:rect.originY-bed.originY,w:rect.bedX,h:rect.bedY});
+function keepOuts(value, bed) {
+  const p = points(value);
+  if (!p.length) return [];
+  if (p.length % 4) throw Error('This Bambu template has an unsupported bed exclusion area.');
+  const out = [];
+  for (let i = 0; i < p.length; i += 4) {
+    const rect = rectangle(p.slice(i, i + 4).map((q) => q.join('x')));
+    out.push({
+      x: rect.originX - bed.originX,
+      y: rect.originY - bed.originY,
+      w: rect.bedX,
+      h: rect.bedY,
+    });
   }
   return out;
 }
-function prusaSettings(text){
-  const config=Object.create(null),kept=[];
-  for(const line of text.split(/\r?\n/)){
-    const match=line.match(/^\s*(?:;\s*)?([a-z][a-z0-9_]*)\s*=\s*(.*?)\s*$/i);
-    if(!match)continue;
-    const [,key,value]=match;
-    if(!allowedKey(key))continue;
-    config[key]=value;kept.push(`; ${key} = ${value}`);
+function prusaSettings(text) {
+  const config = Object.create(null),
+    kept = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^\s*(?:;\s*)?([a-z][a-z0-9_]*)\s*=\s*(.*?)\s*$/i);
+    if (!match) continue;
+    const [, key, value] = match;
+    if (!allowedKey(key)) continue;
+    config[key] = value;
+    kept.push(`; ${key} = ${value}`);
   }
-  return {config,settings:strToU8(`; generated by PrusaSlicer 2.9.7\n\n${kept.join('\n')}\n`)};
+  return { config, settings: strToU8(`; generated by PrusaSlicer 2.9.7\n\n${kept.join('\n')}\n`) };
 }
-const slotLabels=(labels,colors,count)=>Array.from({length:count},(_,i)=>({number:i+1,name:display(labels[i])||`Filament ${i+1}`,color:/^#[a-f0-9]{6}$/i.test(colors[i])?colors[i]:null}));
-export function readNativeTemplate(bytes,vendor){
-  if(!Object.hasOwn(CONFIG,vendor))throw Error('Choose Bambu Studio or PrusaSlicer.');
-  if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>MAX_TEMPLATE_BYTES)throw Error('Choose an unsliced native 3MF template under 16 MiB.');
-  const path=CONFIG[vendor],marker=MARKER[vendor];let foundConfig=false,hasMarker=false,settingsEntry;
+const slotLabels = (labels, colors, count) =>
+  Array.from({ length: count }, (_, i) => ({
+    number: i + 1,
+    name: display(labels[i]) || `Filament ${i + 1}`,
+    color: /^#[a-f0-9]{6}$/i.test(colors[i]) ? colors[i] : null,
+  }));
+export function readNativeTemplate(bytes, vendor) {
+  if (!Object.hasOwn(CONFIG, vendor)) throw Error('Choose Bambu Studio or PrusaSlicer.');
+  if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > MAX_TEMPLATE_BYTES)
+    throw Error('Choose an unsliced native 3MF template under 16 MiB.');
+  const path = CONFIG[vendor],
+    marker = MARKER[vendor];
+  let foundConfig = false,
+    hasMarker = false,
+    settingsEntry;
   try {
-    const files=unzipSync(bytes,{filter(entry){
-      if(entry.name===marker)hasMarker=true;
-      if(entry.name!==path)return false;
-      if(foundConfig||!entry.originalSize||entry.originalSize>MAX_SETTINGS_BYTES||entry.size>MAX_SETTINGS_BYTES)throw Error('Template settings must be unique and at most 512 KiB.');
-      foundConfig=true;return true;
-    }});
-    settingsEntry=files[path];
-  }catch(error){throw Error(`Could not read the 3MF template: ${error.message}`);}
-  if(!settingsEntry?.length||settingsEntry.length>MAX_SETTINGS_BYTES||!hasMarker)throw Error(`This is not a ${vendor==='bambu'?'Bambu Studio':'PrusaSlicer'} project with saved print settings. Use a native Save Project As .3mf, not a geometry export.`);
-  const text=new TextDecoder('utf-8',{fatal:true}).decode(settingsEntry);
-  let config,settings,bed,printer,nozzles,slots;
-  if(vendor==='bambu'){
-    try{config=JSON.parse(text);}catch{throw Error('Bambu project settings are not valid JSON.');}
-    if(!config||typeof config!=='object'||Array.isArray(config))throw Error('Bambu project settings are incomplete.');
-    bed=rectangle(config.printable_area);bed.bedZ=n(config.printable_height);bed.keepOuts=keepOuts(config.bed_exclude_area,bed);
-    nozzles=Array.isArray(config.nozzle_diameter)?config.nozzle_diameter.map(n):[n(config.nozzle_diameter)];
-    const labels=Array.isArray(config.filament_settings_id)?config.filament_settings_id:[],colors=Array.isArray(config.filament_colour)?config.filament_colour:[];
-    slots=slotLabels(labels,colors,Math.max(labels.length,colors.length,1));
-    printer=display(config.printer_settings_id||config.printer_model);
-    settings=strToU8(JSON.stringify(Object.fromEntries(Object.entries(config).filter(([key])=>allowedKey(key)))));
-  }else{
-    ({config,settings}=prusaSettings(text));
-    if(config.printer_technology!=='FFF')throw Error('Choose a PrusaSlicer FFF project, not an SLA project.');
-    bed=rectangle(config.bed_shape);bed.bedZ=n(config.max_print_height);bed.keepOuts=[];
-    nozzles=String(config.nozzle_diameter??'').split(',').map(n);
-    // PrusaSlicer repeats nozzle entries for virtual tools on MMU profiles.
-    const labels=String(config.filament_settings_id??'').split(';'),colors=String(config.filament_colour??'').split(';');
-    slots=slotLabels(labels,colors,nozzles.length);
-    printer=display(config.printer_settings_id||config.printer_model);
+    const files = unzipSync(bytes, {
+      filter(entry) {
+        if (entry.name === marker) hasMarker = true;
+        if (entry.name !== path) return false;
+        if (
+          foundConfig ||
+          !entry.originalSize ||
+          entry.originalSize > MAX_SETTINGS_BYTES ||
+          entry.size > MAX_SETTINGS_BYTES
+        )
+          throw Error('Template settings must be unique and at most 512 KiB.');
+        foundConfig = true;
+        return true;
+      },
+    });
+    settingsEntry = files[path];
+  } catch (error) {
+    throw Error(`Could not read the 3MF template: ${error.message}`);
   }
-  if(!printer||![bed.bedX,bed.bedY,bed.bedZ].every(v=>Number.isFinite(v)&&v>=5&&v<=1000)||Math.abs(bed.originX)>1000||Math.abs(bed.originY)>1000||!nozzles.length||!nozzles.every(v=>v>=.2&&v<=1.2)||slots.length>32)throw Error('Template is missing a supported printer, bed or nozzle profile.');
-  return {vendor,application:APPLICATION[vendor],settings,bed,printer,slots,nozzle:Math.max(...nozzles)};
+  if (!settingsEntry?.length || settingsEntry.length > MAX_SETTINGS_BYTES || !hasMarker)
+    throw Error(
+      `This is not a ${vendor === 'bambu' ? 'Bambu Studio' : 'PrusaSlicer'} project with saved print settings. Use a native Save Project As .3mf, not a geometry export.`,
+    );
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(settingsEntry);
+  let config, settings, bed, printer, nozzles, slots;
+  if (vendor === 'bambu') {
+    try {
+      config = JSON.parse(text);
+    } catch {
+      throw Error('Bambu project settings are not valid JSON.');
+    }
+    if (!config || typeof config !== 'object' || Array.isArray(config))
+      throw Error('Bambu project settings are incomplete.');
+    bed = rectangle(config.printable_area);
+    bed.bedZ = n(config.printable_height);
+    bed.keepOuts = keepOuts(config.bed_exclude_area, bed);
+    nozzles = Array.isArray(config.nozzle_diameter)
+      ? config.nozzle_diameter.map(n)
+      : [n(config.nozzle_diameter)];
+    const labels = Array.isArray(config.filament_settings_id) ? config.filament_settings_id : [],
+      colors = Array.isArray(config.filament_colour) ? config.filament_colour : [];
+    slots = slotLabels(labels, colors, Math.max(labels.length, colors.length, 1));
+    printer = display(config.printer_settings_id || config.printer_model);
+    settings = strToU8(
+      JSON.stringify(Object.fromEntries(Object.entries(config).filter(([key]) => allowedKey(key)))),
+    );
+  } else {
+    ({ config, settings } = prusaSettings(text));
+    if (config.printer_technology !== 'FFF')
+      throw Error('Choose a PrusaSlicer FFF project, not an SLA project.');
+    bed = rectangle(config.bed_shape);
+    bed.bedZ = n(config.max_print_height);
+    bed.keepOuts = [];
+    nozzles = String(config.nozzle_diameter ?? '')
+      .split(',')
+      .map(n);
+    // PrusaSlicer repeats nozzle entries for virtual tools on MMU profiles.
+    const labels = String(config.filament_settings_id ?? '').split(';'),
+      colors = String(config.filament_colour ?? '').split(';');
+    slots = slotLabels(labels, colors, nozzles.length);
+    printer = display(config.printer_settings_id || config.printer_model);
+  }
+  if (
+    !printer ||
+    ![bed.bedX, bed.bedY, bed.bedZ].every((v) => Number.isFinite(v) && v >= 5 && v <= 1000) ||
+    Math.abs(bed.originX) > 1000 ||
+    Math.abs(bed.originY) > 1000 ||
+    !nozzles.length ||
+    !nozzles.every((v) => v >= 0.2 && v <= 1.2) ||
+    slots.length > 32
+  )
+    throw Error('Template is missing a supported printer, bed or nozzle profile.');
+  return {
+    vendor,
+    application: APPLICATION[vendor],
+    settings,
+    bed,
+    printer,
+    slots,
+    nozzle: Math.max(...nozzles),
+  };
 }

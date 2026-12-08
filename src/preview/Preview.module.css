@@ -1,0 +1,343 @@
+.stageColumn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  padding: 12px;
+}
+
+.canvas {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: #e9e8e2;
+  position: relative;
+  overflow: hidden;
+}
+
+.canvas > canvas,
+.canvas > div:first-child {
+  width: 100%;
+  height: 100%;
+}
+
+.canvasTools {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  background: #fbfaf7;
+  padding: 4px;
+  white-space: nowrap;
+  z-index: 1;
+  bottom: 12px;
+  border-radius: 5px;
+  border: 1px solid #e1dcd4;
+  box-shadow: 0 3px 10px #302d2914;
+}
+
+.canvasTools button {
+  background: none;
+  padding: 9px 11px;
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  border-radius: 3px;
+  color: #4f4840;
+}
+
+.canvasTools button.active {
+  background: #ece6dd;
+  color: #a95339;
+}
+
+.canvasTools > span {
+  width: 1px;
+  height: 20px;
+  background: #e5dfd7;
+  margin: 0 4px;
+}
+
+@media (width <= 800px) {
+  .stageColumn {
+    padding: 6px;
+  }
+
+  .canvasTools button {
+    padding: 9px;
+  }
+}
+
+.graphicsFallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  text-align: center;
+  background: #eeeae1;
+  color: #786853;
+  font-size: 13px;
+  z-index: 2;
+}
+
+.graphicsFallback p {
+  max-width: 340px;
+  line-height: 1.7;
+}
+
+.graphicsFallback button {
+  padding: 12px 20px;
+  background: #b95d3e;
+  color: white;
+}
+
+.selectedColour {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.selectedColour span {
+  width: 12px;
+  height: 12px;
+  border: 1px solid #0002;
+}
+
+.canvas.canvasMaximized {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+}
+
+@media (width <= 800px) {
+  .canvasTools button {
+    padding: 10px 7px;
+  }
+
+  .canvasTools button svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .canvasTools > span {
+    margin: 0 2px;
+  }
+}
+
+@media (width <= 350px) {
+  .canvasTools button {
+    padding: 7px 5px;
+  }
+}
+
+.emptyPreview {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(36ch, 82%);
+  padding: 14px;
+  background: #faf7ef;
+  border: 1px solid #d8c7b7;
+  text-align: center;
+  font-size: 13px;
+  color: #4d4136;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.canvasHud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px;
+  color: #4f453a;
+  pointer-events: none;
+}
+
+.canvasSummary,
+.stageStatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 9px;
+  background: #fbfaf7ed;
+  border: 1px solid #40351f18;
+  border-radius: 4px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.canvasSummary span + span {
+  border-left: 1px solid #d9d0c4;
+  padding-left: 8px;
+}
+
+.stageStatus > span {
+  margin: 0;
+  flex: none;
+}
+
+.stageStatus .isBusy {
+  background: #ac743f;
+}
+
+.canvasNote {
+  position: absolute;
+  top: 46px;
+  left: 13px;
+  padding: 3px 5px;
+  display: grid;
+  gap: 4px;
+  color: #604f41;
+  background: #fbfaf7dd;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.partOverlay {
+  position: absolute;
+  top: 49px;
+  right: 12px;
+  z-index: 1;
+  width: min(240px, calc(100% - 24px));
+  max-height: calc(100% - 121px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  background: #fcfaf6f5;
+  color: #4f453a;
+  border: 1px solid #dcd1c4;
+  border-radius: 5px;
+  box-shadow: 0 5px 18px #42332325;
+  font-size: 11px;
+}
+
+.partOverlayHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.partOverlayHeader button {
+  padding: 4px;
+}
+
+.partOverlay h3 {
+  font:
+    19px Georgia,
+    serif;
+  margin: 3px 0 9px;
+  color: #392f27;
+}
+
+.partOverlay p {
+  margin: 5px 0;
+}
+
+.partEngraving {
+  font-variant-numeric: tabular-nums;
+}
+
+.partWarnings {
+  margin: 8px 0;
+  padding-left: 15px;
+  color: #883c27;
+  line-height: 1.45;
+}
+
+.partOverlay .allClear {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #57714e;
+}
+
+.partOverlay > button {
+  padding: 7px 9px;
+  margin-top: 7px;
+}
+
+@media (width <= 800px) {
+  .canvasHud {
+    inset: 6px 6px auto;
+    flex-wrap: wrap;
+    row-gap: 3px;
+  }
+
+  .canvasSummary,
+  .stageStatus {
+    padding: 4px 6px;
+    gap: 4px;
+    font-size: 9px;
+  }
+
+  .canvasSummary span + span {
+    padding-left: 4px;
+  }
+
+  .partOverlay {
+    top: 48px;
+    right: 6px;
+    width: min(220px, calc(100% - 12px));
+  }
+
+  .canvasNote {
+    left: 7px;
+    top: 33px;
+    font-size: 8px;
+  }
+
+  .canvasTools {
+    bottom: 9px;
+  }
+}
+
+@media (width <= 350px) {
+  .canvasTools button {
+    padding-inline: 4px;
+  }
+
+  .canvasTools {
+    padding: 2px;
+  }
+}
+
+.sharedNote {
+  position: absolute;
+  bottom: 62px;
+  left: 12px;
+  padding: 5px 7px;
+  background: #fbfaf7ed;
+  border-radius: 4px;
+  color: #4f453a;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+@media (width <= 800px) {
+  .sharedNote {
+    left: 6px;
+    bottom: 53px;
+  }
+}
+
+@media (pointer: coarse) {
+  .canvasTools button {
+    min-height: 34px;
+  }
+}

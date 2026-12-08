@@ -4,39 +4,79 @@ import { chromium } from '@playwright/test';
 import { encodeDesignHash } from '../src/share.js';
 import { designs } from './showcase-designs.mjs';
 
-const base=new URL(process.env.PLAYWRIGHT_BASE_URL??'http://127.0.0.1:4173/');
-if(!base.pathname.endsWith('/'))base.pathname+='/';
-const output=new URL('../public/',import.meta.url),width=1120,height=840;
-const escape=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-await mkdir(new URL('showcase/',output),{recursive:true});
-const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-try{
-  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
-  const artworks=[];
-  for(const [i,{id,caption,project}] of designs.entries()){
-    const hash=encodeDesignHash(project);
-    await page.goto(new URL(`./${hash}`,base).href);
-    const capture=page.getByRole('button',{name:'Download PNG'});
-    await capture.waitFor({state:'visible'});
-    await page.getByRole('button',{name:'Maximize preview'}).click();
-    const [download]=await Promise.all([page.waitForEvent('download'),capture.click({timeout:20000})]);
-    const png=await readFile(await download.path());
-    const webp=await page.evaluate(async png=>{
-      const source=new Image();source.src=`data:image/png;base64,${png}`;await source.decode();
-      const canvas=document.createElement('canvas');canvas.width=source.width;canvas.height=source.height;
-      const context=canvas.getContext('2d');context.drawImage(source,0,0);
-      const bg=context.getImageData(0,0,1,1).data,rgba=context.getImageData(0,0,canvas.width,canvas.height).data;
-      let different=0;
-      for(let i=0;i<rgba.length;i+=48)if(Math.abs(rgba[i]-bg[0])+Math.abs(rgba[i+1]-bg[1])+Math.abs(rgba[i+2]-bg[2])>25)different++;
-      if(different<300)throw Error('The capture appears blank.');
-      return {url:canvas.toDataURL('image/webp',.9),width:canvas.width,height:canvas.height};
-    },png.toString('base64'));
-    if(webp.width!==width||webp.height!==height||!webp.url.startsWith('data:image/webp;base64,'))throw Error(`Unexpected image format or size for ${id}.`);
-    await writeFile(new URL(`showcase/${id}.webp`,output),Buffer.from(webp.url.split(',')[1],'base64'));
-    artworks.push(`      <li><a class="design" href="./${hash}">\n        <img src="./showcase/${id}.webp" width="${width}" height="${height}" alt=""${i>1?' loading="lazy"':''}>\n        <span class="caption"><span><strong>${escape(project.title)}</strong><small>${escape(caption)}</small></span><span class="open" aria-hidden="true">↗</span></span>\n      </a></li>`);
+const base = new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:4173/');
+if (!base.pathname.endsWith('/')) base.pathname += '/';
+const output = new URL('../public/', import.meta.url),
+  width = 1120,
+  height = 840;
+const escape = (s) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+await mkdir(new URL('showcase/', output), { recursive: true });
+const browser = await chromium.launch({
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+});
+try {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  const artworks = [];
+  for (const [i, { id, caption, project }] of designs.entries()) {
+    const hash = encodeDesignHash(project);
+    await page.goto(new URL(`./${hash}`, base).href);
+    const capture = page.getByRole('button', { name: 'Download PNG' });
+    await capture.waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Maximize preview' }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      capture.click({ timeout: 20000 }),
+    ]);
+    const png = await readFile(await download.path());
+    const webp = await page.evaluate(async (png) => {
+      const source = new Image();
+      source.src = `data:image/png;base64,${png}`;
+      await source.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = source.width;
+      canvas.height = source.height;
+      const context = canvas.getContext('2d');
+      context.drawImage(source, 0, 0);
+      const bg = context.getImageData(0, 0, 1, 1).data,
+        rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let different = 0;
+      for (let i = 0; i < rgba.length; i += 48)
+        if (
+          Math.abs(rgba[i] - bg[0]) +
+            Math.abs(rgba[i + 1] - bg[1]) +
+            Math.abs(rgba[i + 2] - bg[2]) >
+          25
+        )
+          different++;
+      if (different < 300) throw Error('The capture appears blank.');
+      return {
+        url: canvas.toDataURL('image/webp', 0.9),
+        width: canvas.width,
+        height: canvas.height,
+      };
+    }, png.toString('base64'));
+    if (
+      webp.width !== width ||
+      webp.height !== height ||
+      !webp.url.startsWith('data:image/webp;base64,')
+    )
+      throw Error(`Unexpected image format or size for ${id}.`);
+    await writeFile(
+      new URL(`showcase/${id}.webp`, output),
+      Buffer.from(webp.url.split(',')[1], 'base64'),
+    );
+    artworks.push(
+      `      <li><a class="design" href="./${hash}">\n        <img src="./showcase/${id}.webp" width="${width}" height="${height}" alt=""${i > 1 ? ' loading="lazy"' : ''}>\n        <span class="caption"><span><strong>${escape(project.title)}</strong><small>${escape(caption)}</small></span><span class="open" aria-hidden="true">↗</span></span>\n      </a></li>`,
+    );
     console.log(`Captured ${id}`);
   }
-  await writeFile(new URL('showcase.html',output),`<!doctype html>
+  await writeFile(
+    new URL('showcase.html', output),
+    `<!doctype html>
 <!-- Generated by scripts/build-showcase.mjs. -->
 <html lang="en">
 <head>
@@ -57,6 +97,9 @@ ${artworks.join('\n')}
   <footer class="shell"><a href="./">Open the editor ↗</a><span>Original procedural designs. Rendered in the browser.</span></footer>
 </body>
 </html>
-`);
-  console.log(`Wrote ${fileURLToPath(new URL('showcase.html',output))}`);
-}finally{await browser.close();}
+`,
+  );
+  console.log(`Wrote ${fileURLToPath(new URL('showcase.html', output))}`);
+} finally {
+  await browser.close();
+}
