@@ -1,6 +1,7 @@
 import { expect, test } from 'vite-plus/test';
 import { createDefaultProject, usePrinterPreset } from '../engine/project.js';
 import { editProject, emptyHistory, pushHistory, sameProject, travelHistory } from './edits.js';
+import { validateEdit } from './validateEdit.js';
 
 test('editing a bed dimension discards the preset without mutating the previous snapshot', () => {
   const original = usePrinterPreset(createDefaultProject(), 'a1-mini');
@@ -14,6 +15,15 @@ test('editing a bed dimension discards the preset without mutating the previous 
   expect(usePrinterPreset(adjusted, 'custom').print).toEqual(adjusted.print);
   expect(sameProject(adjusted, structuredClone(adjusted))).toBe(true);
   expect(sameProject(adjusted, renamed)).toBe(false);
+});
+
+test('validated edits keep palette identity until a colour assignment actually changes', () => {
+  const previous = validateEdit(createDefaultProject(), createDefaultProject());
+  const renamed = validateEdit(previous, { ...structuredClone(previous), title: 'Another title' });
+  expect(renamed.palette).toBe(previous.palette);
+  const changed = validateEdit(renamed, editProject(renamed, 'palette', 'randomAmount', 0.75));
+  expect(changed.palette).not.toBe(renamed.palette);
+  expect(changed.palette.randomAmount).toBe(0.75);
 });
 
 test('undo and redo preserve snapshot order and a new edit replaces the redo branch', () => {
