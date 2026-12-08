@@ -53,19 +53,21 @@ export default function EditorNotices({
               Download original autosave
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              if (
-                window.confirm(
-                  'Replace the existing autosave with this current project? Download the original first if you need to keep it.',
+          {!recovery.conflict && (
+            <button
+              type="button"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    'Replace the existing autosave with this current project? Download the original first if you need to keep it.',
+                  )
                 )
-              )
-                resumeAutosave();
-            }}
-          >
-            Replace saved autosave
-          </button>
+                  resumeAutosave();
+              }}
+            >
+              Replace saved autosave
+            </button>
+          )}
         </div>
       )}
       {validationError && (

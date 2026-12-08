@@ -104,6 +104,29 @@ test('unsupported autosave is preserved until explicit recovery', async ({ page 
   expect(stored.schemaVersion).toBe(99);
 });
 
+test('a stale tab keeps its draft without replacing a newer autosave', async ({
+  page,
+  context,
+}) => {
+  await expect(page.getByText('Saved locally', { exact: true })).toBeVisible();
+  const stale = await context.newPage();
+  await stale.goto('/');
+  await expect(stale.getByText('Saved locally', { exact: true })).toBeVisible();
+  await openSection(page, 'Project settings');
+  await page.getByLabel('Project title').fill('First tab version');
+  await expect(page.getByText('Saved locally', { exact: true })).toBeVisible();
+  await openSection(stale, 'Project settings');
+  await stale.getByLabel('Project title').fill('Second tab draft');
+  await expect(stale.getByRole('alert')).toContainText('Another tab saved');
+  const draft = await downloaded(stale, () =>
+    stale.getByRole('button', { name: 'Save', exact: true }).click(),
+  );
+  expect(JSON.parse(draft.bytes.toString()).title).toBe('Second tab draft');
+  await stale.reload();
+  await openSection(stale, 'Project settings');
+  await expect(stale.getByLabel('Project title')).toHaveValue('First tab version');
+});
+
 test('worker failure disables stale exports and retry restores them', async ({ page }) => {
   await page.addInitScript(() => {
     const Original = window.Worker;

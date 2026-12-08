@@ -8,38 +8,40 @@ async function database() {
     request.onblocked = () => reject(Error('Local storage is blocked by another tab'));
   });
 }
-export async function storedProject(project, stillCurrent = () => true) {
+
+export class AutosaveConflict extends Error {}
+
+// Keep the project itself at its original key. Existing records without a
+// revision are revision zero; the first successful write upgrades them.
+export async function storedProject(project, stillCurrent = () => true, expectedRevision = 0) {
   const db = await database();
-  if (project && !stillCurrent()) {
-    db.close();
-    return;
-  }
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('projects', project ? 'readwrite' : 'readonly'),
-      store = tx.objectStore('projects');
-    const request = project ? store.put(project, 'autosave') : store.get('autosave');
-    let result,
-      exists = false;
-    if (!project) {
-      const key = store.getKey('autosave');
-      key.onsuccess = () => {
-        exists = key.result !== undefined;
+  try {
+    if (project && !stillCurrent()) return;
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('projects', project ? 'readwrite' : 'readonly');
+      const store = tx.objectStore('projects');
+      const version = store.get('autosave-revision');
+      const saved = !project && store.get('autosave');
+      const key = !project && store.getKey('autosave');
+      let revision, conflict;
+      version.onsuccess = () => {
+        revision = version.result ?? 0;
+        if (!project) return;
+        if (revision !== expectedRevision) {
+          conflict = new AutosaveConflict('Local autosave changed in another tab.');
+          tx.abort();
+          return;
+        }
+        store.put(project, 'autosave');
+        store.put(++revision, 'autosave-revision');
       };
-    }
-    request.onsuccess = () => {
-      result = request.result;
-    };
-    tx.oncomplete = () => {
-      db.close();
-      resolve(project ? result : { exists, value: result });
-    };
-    tx.onerror = () => {
-      db.close();
-      reject(tx.error || request.error || Error('Local save failed'));
-    };
-    tx.onabort = () => {
-      db.close();
-      reject(tx.error || Error('Local save failed'));
-    };
-  });
+      tx.oncomplete = () =>
+        resolve(
+          project ? revision : { value: saved.result, exists: key.result !== undefined, revision },
+        );
+      tx.onabort = () => reject(conflict || tx.error || Error('Local save failed'));
+    });
+  } finally {
+    db.close();
+  }
 }

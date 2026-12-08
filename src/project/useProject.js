@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createDefaultProject, validateProject } from '../engine/project.js';
-import { storedProject } from './storage.js';
+import { AutosaveConflict, storedProject } from './storage.js';
 import { editProject, pushHistory, travelHistory, sameProject, emptyHistory } from './edits.js';
 
 let saveQueue = Promise.resolve();
@@ -14,6 +14,8 @@ export function useProject(initialProject = null) {
   const [recovery, setRecovery] = useState(null),
     [autosaveBlocked, setAutosaveBlocked] = useState(false);
   const current = useRef(project),
+    diskRevision = useRef(0),
+    restoredFromDisk = useRef(false),
     history = useRef(emptyHistory()),
     gesture = useRef(null),
     dirty = useRef(false);
@@ -23,11 +25,13 @@ export function useProject(initialProject = null) {
     storedProject()
       .then((record) => {
         if (!active) return;
+        diskRevision.current = record.revision;
         const value = record.value;
         if (record.exists) {
           try {
             const restored = validateProject(value);
             if (!dirty.current) {
+              restoredFromDisk.current = true;
               current.current = restored;
               setProject(restored);
               setSavedProject(restored);
@@ -64,13 +68,28 @@ export function useProject(initialProject = null) {
     };
   }, [initialProject]);
   useEffect(() => {
-    if (initialProject || !hydrated || autosaveBlocked) return;
+    if (
+      initialProject ||
+      !hydrated ||
+      autosaveBlocked ||
+      (!dirty.current && restoredFromDisk.current)
+    )
+      return;
     let active = true;
     const timer = setTimeout(() => {
       setSaveState('Saving');
       // Opening a database may finish out of order. Serialize complete writes and
       // check revision again before creating the transaction, not just its label.
-      saveQueue = saveQueue.catch(() => {}).then(() => storedProject(project, () => active));
+      saveQueue = saveQueue
+        .catch(() => {})
+        .then(async () => {
+          const revision = await storedProject(project, () => active, diskRevision.current);
+          if (revision !== undefined) {
+            // A newer edit can arrive while this transaction commits. Its queued
+            // write must build on our committed revision, even if this effect ended.
+            diskRevision.current = revision;
+          }
+        });
       saveQueue
         .then(() => {
           if (active) {
@@ -78,8 +97,17 @@ export function useProject(initialProject = null) {
             setSaveState('Saved locally');
           }
         })
-        .catch(() => {
-          if (active) setSaveState('Local save unavailable');
+        .catch((failure) => {
+          if (!active) return;
+          if (failure instanceof AutosaveConflict) {
+            setAutosaveBlocked(true);
+            setSaveState('Autosave conflict');
+            setRecovery({
+              conflict: true,
+              message:
+                'Another tab saved a newer project. Autosave is paused. Use Save to download this draft before reloading to open the other version.',
+            });
+          } else setSaveState('Local save unavailable');
         });
     }, 450);
     return () => {
