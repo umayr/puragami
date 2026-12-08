@@ -2,9 +2,10 @@
 
 ## Irregular flared cups, filament palettes, and catalog audit
 
-- `npm test`: **65 passed**. Covers variable-cell gap, repeatability and actual bounds, V1–V5 compatibility, circular layouts, deterministic plate spacing and keep-outs, stencil/height-map round trips, local spool privacy and the bundled filament snapshot. Production build passes with the existing Three.js chunk-size advisory; the twelve renders and share URLs were regenerated and three new examples visually inspected.
+- `npm test`: **66 passed**. Covers variable-cell gap, repeatability and actual bounds, V1–V5 compatibility, circular layouts, deterministic plate spacing and keep-outs, stencil/height-map round trips, local spool privacy and the bundled filament snapshot. Production build passes with the existing Three.js chunk-size advisory; the twelve renders and share URLs were regenerated and three new examples visually inspected.
 - The 380-part Coral Shoal fixture on a 220 × 220 mm bed with 5 mm margins and 3 mm part spacing used **18 vs 21 mixed plates** and **21 vs 23 by-colour plates** compared with the previous shelf algorithm. 352 feet accepted engraving; smaller ones fell back to SVG/manifest IDs. The production browser preview showed 18 mixed plates and downloaded plate 1 with 16 model objects. This is a deterministic packing improvement on the fixture, not a proven mathematical optimum.
 - Bambu Studio 02.09.02.62 `--info` reported 12 flared-circle/irregular STL fixtures and nine models in a portable 3MF as manifold. No print, slicing, support/clearance certification or filament colour measurement was performed.
+- `PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173 npm run test:e2e`: **90 passed** across Chromium, Firefox and WebKit (exit 0). Covers the static gallery, local-image import, sharing, editable spool matching and persistence, current irregular dimensions and both previous native-export workflows.
 - t46s independently reviewed geometry and packing statically with no high-confidence blockers; separately reconciled the [source catalog](catalog/README.md). This is not a test pass for every catalogue recommendation. No vendor model/template or original image was included in the showcase.
 
 ## Coral sponge and seeded shape variation

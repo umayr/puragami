@@ -8,6 +8,17 @@ import { PRESETS, createDefaultProject } from './project.js';
 
 const shoal=()=>structuredClone(PRESETS.find(p=>p.id==='coral-shoal').project);
 
+test('V5 sponge projects keep their geometry and assignments',()=>{
+  const modern=structuredClone(PRESETS.find(p=>p.id==='sponge-bed').project),old=structuredClone(modern);
+  old.schemaVersion=old.generatorVersion=5;
+  for(const key of ['cellJitter','cellSeed'])delete old.layout[key];
+  for(const key of ['rimThickness','rimTilt'])delete old.shape[key];
+  for(const key of ['randomAmount','randomStyle','randomSeed','spools'])delete old.palette[key];
+  for(const field of [old.field,old.palette.anchor.field])for(const key of ['heightMap','levels'])delete field[key];
+  expect(generateTile(old,3,3).positions).toEqual(generateTile(modern,3,3).positions);
+  expect(decodeDesignHash(encodeDesignHash(old))).toEqual(modern);
+});
+
 test('irregular cells vary, stay inside the panel and preserve the requested separation',()=>{
   for(const [tileSize,gap] of [[5,20],[36,.65],[200,.5]]){
     const {layout}=shoal();Object.assign(layout,{rows:6,columns:7,tileSize,gap});
