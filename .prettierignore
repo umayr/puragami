@@ -1,9 +1,0 @@
-package-lock.json
-public/showcase.html
-public/filaments/
-node_modules/
-dist/
-playwright-report/
-test-results/
-.pi/
-.ralph/

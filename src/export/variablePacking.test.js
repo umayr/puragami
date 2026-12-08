@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test } from 'vite-plus/test';
 import { packPlates } from './packing.js';
 import { PRESETS, colorIndex } from '../engine/project.js';
 import { generatePanel } from '../engine/geometry.js';

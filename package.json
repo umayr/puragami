@@ -5,22 +5,23 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
   },
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
-    "build": "vite build && node scripts/build-notices.mjs",
-    "preview": "vite preview --host 127.0.0.1",
-    "test": "vitest run",
+    "dev": "vp dev --host 127.0.0.1",
+    "build": "vp build && node scripts/build-notices.mjs",
+    "preview": "vp preview --host 127.0.0.1",
+    "test": "vp test run",
+    "test:coverage": "vp test run --coverage",
     "test:e2e": "playwright test",
     "test:all": "npm run check && npm run test:e2e",
     "verify:release": "node scripts/verify-release.mjs",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "lint:js": "oxlint --deny-warnings .",
+    "format": "vp fmt .",
+    "format:check": "vp fmt --check .",
+    "lint:js": "vp lint --deny-warnings .",
     "lint:css": "stylelint \"{src,public}/**/*.css\" --max-warnings 0",
     "lint": "npm run lint:js && npm run lint:css",
-    "check": "npm run format:check && npm run lint && npm test",
+    "check": "vp check --deny-warnings && npm run lint:css && npm run test:coverage",
     "benchmark": "node scripts/benchmark.mjs"
   },
   "dependencies": {
@@ -34,11 +35,13 @@
   "devDependencies": {
     "@playwright/test": "^1.57.0",
     "@vitejs/plugin-react": "^5.1.2",
-    "oxlint": "^1.97.0",
-    "prettier": "^3.10.2",
+    "@vitest/coverage-v8": "5.1.2",
     "stylelint": "^16.26.1",
     "stylelint-config-standard": "^39.0.1",
-    "vite": "^7.3.0",
-    "vitest": "^4.0.16"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
+    "vite-plus": "1.9.0"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0"
   }
 }

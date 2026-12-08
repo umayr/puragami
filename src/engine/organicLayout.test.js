@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test } from 'vite-plus/test';
 import { unzipSync, strFromU8 } from 'fflate';
 import { encodeDesignHash, decodeDesignHash } from '../share.js';
 import { buildPackage } from '../export/fabrication.js';

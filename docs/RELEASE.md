@@ -6,13 +6,12 @@ Puragami is a static site. The npm package remains private: publish the GitHub r
 
 ```sh
 npm ci
-npm test
-npm run build
 npx playwright install chromium firefox webkit
+npm run test:all
 npm run verify:release
 ```
 
-`verify:release` serves only `dist/` at a temporary localhost `/puragami/` prefix and checks the licensed build, gallery, exact design link, 3D worker and lazily loaded filament catalog. It does not deploy. For full checks, run `npm run preview -- --port 4173 --strictPort` in one terminal and `PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173 npm run test:e2e` in another.
+`verify:release` serves only `dist/` at a temporary localhost `/puragami/` prefix and checks the licensed build, gallery, exact design link, 3D worker and lazily loaded filament catalog. It does not deploy. `test:all` generates unit coverage in `coverage/` and builds the production site before running Playwright. To reuse an existing production build instead, serve it with `npm run preview -- --port 4173 --strictPort` and set `PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173`.
 
 If changing a gallery recipe, regenerate and inspect the static assets before running the release tests: build, start preview, run `node scripts/build-showcase.mjs`, then build again. The browser checks ensure the local images link to the exact editable projects. Commit the generated `public/showcase.html` and WebPs, not `dist/`, browser test artifacts, or harness state.
 

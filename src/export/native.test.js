@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDefaultProject, reassignColours } from '../engine/project.js';
 import { buildPackage } from './fabrication.js';
