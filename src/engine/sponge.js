@@ -23,7 +23,7 @@ export function buildSponge({shape,ring,inset,footStart,shoulder,offset,residual
   };
   // Merge pairs of narrow wedges where the result is strictly convex. Rotating
   // which edges are paired changes the layout without changing mesh stride.
-  const n=ring.length,groups=n===6?[2,2,2]:n===5?[2,2,1]:Array(n).fill(1);
+  const n=ring.length,groups=n===24?[8,8,8]:n===6?[2,2,2]:n===5?[2,2,1]:Array(n).fill(1);
   let start=Math.floor(cellRandom(shape.paramSeed,row,column,100)*n);
   const tallest=Math.floor(cellRandom(shape.paramSeed,row,column,99)*groups.length);
   for(const [i,edges] of groups.entries()){

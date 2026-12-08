@@ -21,11 +21,33 @@ export function packPlates(print,parts,{group='color',heightBand=10,reserve=0}={
   }
   const result=[];
   for(const [key,bucket] of groups){
+    const variable=bucket.some(part=>part.dimensions[0]!==bucket[0].dimensions[0]||part.dimensions[1]!==bucket[0].dimensions[1]);
+    if(!variable){result.push(...shelf(bucket,key,result.length));continue;}
+    let baseline,error;
+    try{baseline=shelf(bucket,key,result.length);}catch(reason){error=reason;}
+    const packed=fitVariable(bucket,{left:margin,bottom:margin,right,top},obstacles,spacing);
+    if(packed&&(!baseline||packed.length<baseline.length)){
+      for(const placements of packed){
+        const plate=describe(key,result.length+1);
+        plate.parts=placements.map(({part,x,y})=>({id:part.id,x,y}));
+        plate.paletteIndices=[...new Set(placements.map(({part})=>part.paletteIndex))];
+        result.push(plate);
+      }
+    }else if(baseline)result.push(...baseline);
+    else throw error;
+  }
+  return result;
+
+  function describe(key,index){
+    const tag=group==='color'?`colour${key+1}`:group==='row'?`row${String(key+1).padStart(2,'0')}`:group==='height'?`height${key*heightBand}-${(key+1)*heightBand}`:'mixed';
+    const label=group==='color'?`Colour ${key+1}`:group==='row'?`Row ${key+1}`:group==='height'?`${key*heightBand}–${(key+1)*heightBand} mm`:'Mixed colours';
+    return {index,group,key,tag,label,paletteIndex:group==='color'?key:null,paletteIndices:[],parts:[]};
+  }
+  function shelf(bucket,key,offset){
+    const shelves=[];
     let plate=null,x=margin,y=margin,rowDepth=0,nextClearY=Infinity,colors;
     const begin=()=>{
-      const tag=group==='color'?`colour${key+1}`:group==='row'?`row${String(key+1).padStart(2,'0')}`:group==='height'?`height${key*heightBand}-${(key+1)*heightBand}`:'mixed';
-      const label=group==='color'?`Colour ${key+1}`:group==='row'?`Row ${key+1}`:group==='height'?`${key*heightBand}–${(key+1)*heightBand} mm`:'Mixed colours';
-      colors=new Set();plate={index:result.length+1,group,key,tag,label,paletteIndex:group==='color'?key:null,paletteIndices:[],parts:[]};result.push(plate);x=y=margin;rowDepth=0;nextClearY=Infinity;
+      colors=new Set();plate=describe(key,offset+shelves.length+1);shelves.push(plate);x=y=margin;rowDepth=0;nextClearY=Infinity;
     };
     for(const part of bucket){
       const [w,d]=part.dimensions;if(!plate)begin();
@@ -47,8 +69,51 @@ export function packPlates(print,parts,{group='color',heightBand=10,reserve=0}={
         x+=w+spacing;rowDepth=Math.max(rowDepth,d);break;
       }
     }
+    return shelves;
   }
-  return result;
+}
+
+// Deterministic best-fit guillotine packing for irregular bounds. Each part
+// owns clearance on its right/top; extend the printable rectangle so that
+// the virtual clearance does not consume the configured bed margin.
+function fitVariable(parts,bed,obstacles,spacing){
+  let stock=[{...bed,right:bed.right+spacing,top:bed.top+spacing}];
+  const valid=r=>r.right-r.left>0&&r.top-r.bottom>0;
+  for(const o of obstacles){
+    const obstacle={...o,left:o.left+spacing,bottom:o.bottom+spacing};
+    stock=stock.flatMap(r=>{
+      const left=Math.max(r.left,obstacle.left),right=Math.min(r.right,obstacle.right),bottom=Math.max(r.bottom,obstacle.bottom),top=Math.min(r.top,obstacle.top);
+      if(left>=right||bottom>=top)return [r];
+      return [{...r,right:left},{...r,left:right},{left,right,bottom:r.bottom,top:bottom},{left,right,bottom:top,top:r.top}].filter(valid);
+    });
+    if(stock.length>256)return null;
+  }
+  const ordered=[...parts].sort((a,b)=>b.dimensions[0]*b.dimensions[1]-a.dimensions[0]*a.dimensions[1]||b.dimensions[1]-a.dimensions[1]);
+  const plates=[];
+  for(const part of ordered){
+    const w=part.dimensions[0]+spacing,d=part.dimensions[1]+spacing;
+    let best=null;
+    const find=(free,index)=>{
+      for(let slot=0;slot<free.length;slot++){
+        const r=free[slot],rw=r.right-r.left,rd=r.top-r.bottom;
+        if(rw<w||rd<d)continue;
+        const waste=rw*rd-w*d;
+        if(!best||waste<best.waste)best={slot,index,waste};
+      }
+    };
+    // Bound the search on enormous layouts. The old packing competes as a fallback.
+    for(let i=Math.max(0,plates.length-24);i<plates.length;i++)find(plates[i].free,i);
+    if(!best){
+      find(stock,plates.length);if(!best)return null;
+      plates.push({free:[...stock],parts:[]});
+    }
+    const plate=plates[best.index],{left,bottom,right,top}=plate.free[best.slot],x=left+w,y=bottom+d;
+    plate.parts.push({part,x:left,y:bottom});
+    const splits=right-x>top-y?[{left:x,right,bottom,top},{left,right:x,bottom:y,top}]:[{left:x,right,bottom,top:y},{left,right,bottom:y,top}];
+    plate.free.splice(best.slot,1,...splits.filter(valid));
+    if(plate.free.length>256)return null;
+  }
+  return plates.map(p=>p.parts);
 }
 
 /** A single-colour plate can reuse filament 1; mixed groups require explicit, distinct slots. */

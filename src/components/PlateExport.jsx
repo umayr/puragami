@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
-import { colorIndex, footprintDimensions } from '../engine/project.js';
+import { colorIndex } from '../engine/project.js';
 import { MAX_TEMPLATE_BYTES, readNativeTemplate } from '../export/nativeTemplate.js';
 import { PLATE_GROUPS, packPlates, validateFilaments } from '../export/packing.js';
 import { Select } from './Controls.jsx';
@@ -21,8 +21,7 @@ export default function PlateExport({project,panel,ready,onExport}){
   const print=template?{...project.print,...template.bed}:project.print;
   const parts=useMemo(()=>{
     if(!panel)return [];
-    const [w,d]=footprintDimensions(project.layout);
-    return panel.tiles.map(tile=>({id:tile.id,row:tile.row,paletteIndex:colorIndex(project,tile),dimensions:[w,d,tile.height]}));
+    return panel.tiles.map(tile=>({id:tile.id,row:tile.row,paletteIndex:colorIndex(project,tile),dimensions:tile.dimensions}));
   },[panel,project]);
   const plan=useMemo(()=>{
     if(!ready||!parts.length||(native&&!template))return {plates:[],error:''};

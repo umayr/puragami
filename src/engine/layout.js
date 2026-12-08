@@ -1,10 +1,15 @@
+import { organicCells } from './organicLayout.js';
+
 const SQRT3=Math.sqrt(3);
+const CIRCLE=Array.from({length:24},(_,i)=>{
+  const a=(i/24-.375)*2*Math.PI;return [Math.cos(a),Math.sin(a)];
+});
 const PENTAGON=Array.from({length:5},(_,i)=>{
   const angle=(-126+i*72)*Math.PI/180;return [Math.cos(angle),Math.sin(angle)];
 });
 const XS=Math.max(...PENTAGON.map(p=>p[0]))-Math.min(...PENTAGON.map(p=>p[0]));
 const LOW=Math.min(...PENTAGON.map(p=>p[1])),HIGH=Math.max(...PENTAGON.map(p=>p[1]));
-export const FOOTPRINTS=[['square','Square'],['hex','Hexagon'],['triangle','Triangle'],['pentagon','Pentagon']];
+export const FOOTPRINTS=[['square','Square'],['hex','Hexagon'],['triangle','Triangle'],['pentagon','Pentagon'],['circle','Circle'],['organic','Irregular cells']];
 export const SILHOUETTES=[['full','Full grid'],['oval','Oval'],['diamond','Diamond'],['islands','Archipelago'],['stencil','Image stencil']];
 export const STENCIL_SIZE=48;
 export function footprintDimensions(layout){
@@ -16,17 +21,20 @@ export function footprintRing(layout,[w,h]=footprintDimensions(layout)){
   switch(layout.footprint){
     case 'hex':return [[-x,-y/2],[0,-y],[x,-y/2],[x,y/2],[0,y],[-x,y/2]];
     case 'triangle':return [[-x,-y],[x,-y],[0,y]];
+    case 'circle':case 'organic':return CIRCLE.map(([a,b])=>[a*x,b*y]);
     case 'pentagon':return PENTAGON.map(([a,b])=>[a*w/XS,(b-(HIGH+LOW)/2)*w/XS]);
     default:return [[-x,-y],[x,-y],[x,y],[-x,y]];
   }
 }
 export function gridMetrics(layout){
   const {rows,columns,gap,footprint}=layout,[w,h]=footprintDimensions(layout);
-  const hex=footprint==='hex',triangle=footprint==='triangle';
+  const hex=footprint==='hex'||footprint==='circle',triangle=footprint==='triangle';
+  if(footprint==='organic')return {w,h,stepX:w+gap,stepY:h+gap,width:columns*(w+gap)-gap,height:rows*(h+gap)-gap};
   // Adjacent oblique triangle edges are g apart: their normal has an x component √3/2.
   const stepX=triangle?w/2+2*gap/SQRT3:w+gap,stepY=hex?SQRT3/2*(w+gap):h+gap;
   return {w,h,stepX,stepY,width:w+(columns-1)*stepX+(hex&&rows>1?stepX/2:0),height:h+(rows-1)*stepY};
 }
+export function organicCell(layout,row,column){return organicCells(layout).cells[row*layout.columns+column];}
 export function includesCell(layout,row,column){
   const x=(column+.5)/layout.columns, y=(row+.5)/layout.rows;
   switch(layout.silhouette){

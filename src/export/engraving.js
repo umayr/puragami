@@ -11,7 +11,7 @@ export function engraveBack(tile, project) {
   if (!project.print?.engrave) return fallback('Engraving disabled');
   if (tile.perforated) return fallback('Through-pores leave no continuous surface for rear engraving');
   if (!Number.isInteger(tile.row) || !Number.isInteger(tile.column) || tile.row<0 || tile.column<0 || tile.row>998 || tile.column>998) return fallback('Tile index cannot be represented by six digits');
-  const nozzle=project.print.nozzle, thickness=tile.baseThickness??project.shape?.baseThickness, size=project.layout?.tileSize;
+  const nozzle=project.print.nozzle, thickness=tile.baseThickness??project.shape?.baseThickness, size=tile.labelSize??project.layout?.tileSize;
   if (![nozzle,thickness,size].every(Number.isFinite) || nozzle<=0 || thickness<=0 || size<=0) return fallback('Invalid engraving dimensions');
   const depth=Math.min(.6, thickness/3);
   if (size<20 || nozzle>.6 || thickness-depth<.9 || depth<.3) return fallback('Tile, nozzle or base thickness is unsuitable for engraving');

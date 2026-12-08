@@ -2,7 +2,7 @@ import { BufferGeometry, BufferAttribute, Mesh } from 'three';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { zipSync, strToU8 } from 'fflate';
 import { colorIndex, dimensions, footprintDimensions, PRINTERS, validateProject } from '../engine/project.js';
-import { activeCells, footprintRing, includesCell } from '../engine/layout.js';
+import { activeCells, includesCell } from '../engine/layout.js';
 import { generateTile, tilePlacement, validateMesh } from '../engine/geometry.js';
 import { engraveBack } from './engraving.js';
 import { encodePlate } from './plates.js';
@@ -29,11 +29,12 @@ export function tileSTL(project,row,column){
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 const number=v=>Number(v.toFixed(5));
 export function assemblySVG(project,tiles,{rear=false}={}) {
-  const p=validateProject(project),{width,height}=dimensions(p),[w,h]=footprintDimensions(p.layout),ring=footprintRing(p.layout);
-  const margin=Math.max(15,w*.5),font=Math.min(4,w*(p.layout.footprint==='triangle'?.095:.125));
+  const p=validateProject(project),{width,height}=dimensions(p),[nominal]=footprintDimensions(p.layout);
+  const margin=Math.max(15,nominal*.5);
   const view=rear?'Rear view (−Z), mirrored left–right, top ↑':'Front view (+Z), top ↑';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width+margin*2}mm" height="${height+margin*2}mm" viewBox="${-margin} ${-margin} ${width+margin*2} ${height+margin*2}"><title>${escape(p.title)} — ${rear?'rear':'front'} assembly map</title><rect x="${-margin}" y="${-margin}" width="${width+2*margin}" height="${height+2*margin}" fill="white"/><text x="0" y="${-margin*.45}" font-family="sans-serif" font-size="${Math.min(margin*.3,5)}">${view} · mm · ${escape(p.title)}</text>${tiles.map(tile=>{
     const index=tile.paletteIndex??colorIndex(p,tile),placement=tilePlacement(p,tile.row,tile.column),x=width/2+(rear?-placement.x:placement.x),y=height/2-placement.y;
+    const {w,h,ring}=placement,font=Math.min(4,w*(p.layout.footprint==='triangle'?.095:.125));
     const angle=(rear?1:-1)*placement.assemblyAngle,mark=tile.mark,label=rear?(mark?.marked?mark.text:'UNMARKED'):tile.id;
     const m=placement.transform,points=ring.map(([a,b])=>`${number((rear?-1:1)*(m[0]*a+m[4]*b))},${number(-(m[1]*a+m[5]*b))}`).join(' ');
     const outline=`<polygon points="${points}"`;
@@ -45,7 +46,7 @@ function checkAbort(signal){if(signal?.aborted)throw new DOMException('Export ca
 const yieldOnce=()=>new Promise(resolve=>setTimeout(resolve,0));
 export async function buildPackage(project,{onProgress=()=>{},signal,packed=false,format='portable',group='color',heightBand=10,reserve=0,filaments={},templateBytes,plateIndex}={}) {
   if(!['portable','bambu','prusa'].includes(format))throw Error('Unknown plate format.');
-  const p=validateProject(project),cells=activeCells(p.layout),count=cells.length,[w,d]=footprintDimensions(p.layout),{columns}=p.layout;
+  const p=validateProject(project),cells=activeCells(p.layout),count=cells.length,[w]=footprintDimensions(p.layout),{columns}=p.layout;
   const template=packed&&format!=='portable'?readNativeTemplate(templateBytes,format):null;
   const print=template?{...p.print,...template.bed,nozzle:template.nozzle}:p.print;
   // Project files retain the original UI print settings; native engraving uses
@@ -55,14 +56,14 @@ export async function buildPackage(project,{onProgress=()=>{},signal,packed=fals
   if(!count)throw Error('No tiles match the current silhouette.');
   const sample=generateTile(p,0,0,true);
   const bodyTriangles=sample.positions.length/9;
-  const possibleMark=!sample.perforated&&print.engrave&&w>=20&&print.nozzle<=.6&&(p.shape.paramVariation>0||p.shape.baseThickness>=1.35);
+  const possibleMark=!sample.perforated&&print.engrave&&(w>=20||p.layout.footprint==='organic')&&print.nozzle<=.6&&(p.shape.paramVariation>0||p.shape.baseThickness>=1.35);
   const upperTriangleLimit=bodyTriangles+(possibleMark?570:0);
   if(plateIndex===undefined&&count*(84+50*upperTriangleLimit+5600)>limit)throw Error('This design exceeds the export memory budget. Reduce the number of tiles or turn off engraving.');
   checkAbort(signal);onProgress(0);
   const files={},parts=[],plates=[];
   const metadata=(tile)=>{
     const paletteIndex=colorIndex(p,tile);
-    return {id:tile.id,row:tile.row,column:tile.column,height:tile.height,paletteIndex,color:p.palette.colors[paletteIndex],transform:tile.transform,dimensions:[w,d,tile.height]};
+    return {id:tile.id,row:tile.row,column:tile.column,height:tile.height,paletteIndex,color:p.palette.colors[paletteIndex],transform:tile.transform,dimensions:tile.dimensions};
   };
   // Non-packed exports stream each part to its ZIP entry. Packed exports group
   // only metadata at first and hold meshes for just one build plate at a time.

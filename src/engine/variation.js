@@ -13,6 +13,7 @@ const CHANNELS=[
   ['taper',3,.05,.95,.24], ['offsetX',4,-.45,.45,.16], ['offsetY',5,-.45,.45,.16],
   ['ridge',6,.05,.9,.19], ['cupDepth',7,.1,.85,.24], ['lobes',8,3,12,3],
   ['strength',9,.1,1,.26], ['twist',10,-60,60,25], ['curve',11,.25,2.5,.5],
+  ['rimThickness',14,.6,5,.35], ['rimTilt',15,0,.85,.25],
 ];
 
 export function tileVariation(shape,row,column,value){
@@ -28,6 +29,7 @@ export function tileVariation(shape,row,column,value){
   };
   for(const [key,channel,min,max,span] of CHANNELS){
     if(surface&&channel>2)break;
+    if(channel>=14&&shape.family!=='flared')continue;
     // Keep a nonzero relief without changing a valid imported, near-limit base.
     const limit=key==='baseThickness'?Math.min(max,Math.max(shape.baseThickness,shape.minHeight-.04)):max;
     const sample=change(shape[key],channel,min,limit,span);
