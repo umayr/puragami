@@ -1,6 +1,6 @@
 import { FIELD_TYPES, HEIGHT_MAP_SIZE, fieldValue } from './fields.js';
-import { activeCells, FOOTPRINTS, gridMetrics, SILHOUETTES, STENCIL_SIZE } from './layout.js';
-export { FOOTPRINTS, SILHOUETTES, STENCIL_SIZE, footprintDimensions } from './layout.js';
+import { activeCells, FOOTPRINTS, gridMetrics, minimumGap, SILHOUETTES, STENCIL_SIZE } from './layout.js';
+export { FOOTPRINTS, SILHOUETTES, STENCIL_SIZE, footprintDimensions, minimumGap } from './layout.js';
 export { FIELD_TYPES };
 import { STUDIES } from './studies.js';
 import { cellRandom } from './variation.js';
@@ -25,7 +25,7 @@ export const SHAPES=SHAPE_GROUPS.flatMap(([,forms])=>forms);
 export const BASES = [['straight','Straight'],['bevel','Bevelled foot'],['step','Stepped plinth']];
 const field = {type:'wave',frequency:1.6,angle:35,phase:0,centerX:.5,centerY:.5,radius:.6,falloff:2,invert:false,seed:42,octaves:3,warp:.5,repeat:3,heightMap:'',levels:0};
 const print = {preset:'custom',bedX:220,bedY:220,bedZ:250,minFeature:1,margin:5,spacing:3,nozzle:.4,engrave:true};
-const dimensionsDefault = {rows:20,columns:20,tileSize:30,gap:1,footprint:'square',silhouette:'full',stencil:'',stencilInvert:false,cellJitter:.84,cellSeed:42};
+const dimensionsDefault = {rows:20,columns:20,tileSize:30,gap:1,footprint:'square',silhouette:'full',stencil:'',stencilInvert:false,cellJitter:.84,cellSeed:42,cellRounding:1};
 const defaults = {
   schemaVersion:6,generatorVersion:6,title:'Tidal study',layout:dimensionsDefault,
   shape:{family:'taper',base:'straight',baseInset:.1,minHeight:6,maxHeight:60,baseThickness:2,taper:.32,offsetX:.12,offsetY:-.06,rotation:0,alternate:false,ridge:.6,cupDepth:.45,lobes:6,strength:.85,twist:24,curve:1,detail:2,pose:'fixed',variation:.6,paramSeed:42,paramVariation:0,pores:'cups',rimThickness:1.15,rimTilt:.5},
@@ -55,10 +55,12 @@ export function validateProject(input){
   const {title}=value;
   if(typeof title!=='string'||title.length>80||/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/.test(title)||/(?:[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF])/.test(title))throw Error('Title is invalid.');
   const l=object(value.layout,'Layout'),s=object(value.shape,'Shape'),p=object(value.palette,'Palette'),pr=object(value.print,'Print profile'),vw=object(value.view,'View');
-  const layout={rows:count(l.rows,'Rows'),columns:count(l.columns,'Columns'),tileSize:number(l.tileSize,'Tile size',5,200),gap:number(l.gap,'Gap',.5,20),footprint:legacy?'square':choice(l.footprint,'Footprint',FOOTPRINTS.map(([id])=>id)),silhouette:legacy?'full':choice(l.silhouette??'full','Silhouette',SILHOUETTES.map(([id])=>id)),stencil:legacy?'':l.stencil??'',stencilInvert:legacy?false:flag(l.stencilInvert??false,'Invert stencil')};
+  const footprint=legacy?'square':choice(l.footprint,'Footprint',FOOTPRINTS.map(([id])=>id));
+  const layout={rows:count(l.rows,'Rows'),columns:count(l.columns,'Columns'),tileSize:number(l.tileSize,'Tile size',5,200),gap:number(l.gap,'Gap',minimumGap(footprint),20),footprint,silhouette:legacy?'full':choice(l.silhouette??'full','Silhouette',SILHOUETTES.map(([id])=>id)),stencil:legacy?'':l.stencil??'',stencilInvert:legacy?false:flag(l.stencilInvert??false,'Invert stencil')};
   if(!current&&['organic','circle'].includes(layout.footprint))throw Error('This footprint requires project version 6.');
   layout.cellJitter=current?number(l.cellJitter,'Cell jitter',0,1):dimensionsDefault.cellJitter;
   layout.cellSeed=current?number(l.cellSeed,'Cell seed',0,4294967295,true):dimensionsDefault.cellSeed;
+  layout.cellRounding=current?number(l.cellRounding??1,'Cell rounding',.25,1):1;
   if(typeof layout.stencil!=='string'||(layout.stencil!==''&&(layout.stencil.length!==STENCIL_SIZE**2||/[^01]/.test(layout.stencil))))throw Error('Image stencil is invalid.');
   if(layout.rows*layout.columns>10000)throw Error('Layout exceeds 10,000 tiles.');
   const shape={family:choice(s.family,'Shape',legacy?['taper','peak']:SHAPES.map(([id])=>id)),base:legacy?'straight':choice(s.base,'Base profile',BASES.map(([id])=>id)),baseInset:legacy?.1:number(s.baseInset,'Base inset',.02,.22),minHeight:number(s.minHeight,'Minimum height',1,200),maxHeight:number(s.maxHeight,'Maximum height',1,200),baseThickness:number(s.baseThickness,'Base thickness',.2,20),taper:number(s.taper,'Taper',.05,.95),offsetX:number(s.offsetX,'Offset X',-.45,.45),offsetY:number(s.offsetY,'Offset Y',-.45,.45),rotation:number(s.rotation,'Rotation',0,legacy?270:360),alternate:flag(s.alternate,'Alternate rotation'),ridge:legacy?.6:number(s.ridge,'Ridge span',.05,.9),cupDepth:legacy?.45:number(s.cupDepth,'Cup depth',.1,.85),lobes:legacy?6:number(s.lobes,'Profile repeats',3,12,true),strength:legacy?.85:number(s.strength??.85,'Relief strength',.1,1),twist:legacy?24:number(s.twist??24,'Twist',-60,60),curve:legacy?1:number(s.curve??1,'Profile curve',.25,2.5),detail:legacy?2:number(s.detail??2,'Profile detail',1,3,true)};

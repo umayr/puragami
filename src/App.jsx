@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, Box, Camera, Check, Dices, Download, Focus, Grid3X3, Maximize2, Minimize2, FolderOpen, Link2, Images, Menu, Redo2, Scan, Undo2, X } from 'lucide-react';
-import { PRESETS, PALETTES, PRINTERS, SHAPE_GROUPS, BASES, FIELD_TYPES, FOOTPRINTS, SILHOUETTES, colorIndex, dimensions, createDefaultProject, reassignColours, usePrinterPreset } from './engine/project';
+import { PRESETS, PALETTES, PRINTERS, SHAPE_GROUPS, BASES, FIELD_TYPES, FOOTPRINTS, SILHOUETTES, minimumGap, colorIndex, dimensions, createDefaultProject, reassignColours, usePrinterPreset } from './engine/project';
 import StudyArt from './components/StudyArt.jsx';
 import SidebarResize from './components/SidebarResize.jsx';
 import ShareDialog from './components/ShareDialog.jsx';
@@ -143,10 +143,11 @@ export default function App({initialProject=null,linkError=null}) {
         <div className="presets">{studies.map(preset=><button type="button" className="preset" key={preset.id} title={preset.description} onClick={()=>loadStudy(preset)}><StudyArt project={preset.project}/><span>{preset.name}</span></button>)}</div>
       </div>
       <Section number="01" title="Layout" onRandomize={()=>randomize('layout')} onReset={()=>replace({...project,layout:createDefaultProject().layout})}>
-        {select('layout','footprint','Footprint',FOOTPRINTS)}
+        <Select label="Footprint" value={project.layout.footprint} options={FOOTPRINTS} onChange={footprint=>update(null,'layout',layout=>({...layout,footprint,gap:Math.max(layout.gap,minimumGap(footprint))}))}/>
         {project.layout.footprint==='organic'&&<>
           {slider('layout','cellJitter','Cell irregularity',0,1,.05)}
           {slider('layout','cellSeed','Cell seed',0,4294967295,1)}
+          {slider('layout','cellRounding','Cell rounding',.25,1,.05)}
           <p className="control-note">Cells vary in size. Tile size sets their average pitch; part IDs still follow the original grid.</p>
         </>}
         {select('layout','silhouette','Silhouette',SILHOUETTES)}
@@ -157,7 +158,7 @@ export default function App({initialProject=null,linkError=null}) {
         </div>}
         {project.layout.footprint==='pentagon'&&<p className="control-note">Regular pentagons leave space between tiles; they do not tessellate.</p>}
         {slider('layout','rows','Rows',1,100,1)}{slider('layout','columns','Columns',1,100,1)}
-        {slider('layout','tileSize','Tile size',5,200,1,'mm')}{slider('layout','gap','Gap',.5,20,.5,'mm')}
+        {slider('layout','tileSize','Tile size',5,200,1,'mm')}{slider('layout','gap','Gap',minimumGap(project.layout.footprint),20,project.layout.footprint==='organic'?.05:.5,'mm')}
         <div className="measurement">{project.layout.silhouette==='full'?'Overall size':'Grid envelope'} <strong>{fmt(size.width)} × {fmt(size.height)} mm</strong></div>
       </Section>
       <Section number="02" title="Shape" onRandomize={()=>randomize('shape')} onReset={()=>replace({...project,shape:createDefaultProject().shape})}>
