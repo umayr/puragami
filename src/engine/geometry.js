@@ -29,14 +29,16 @@ function cellPose(project,row,column,value){
   return {angle,turn:turn*shape.variation,lean:.18*length*shape.variation};
 }
 
-// Each tile samples the same world-space field while remaining a closed solid.
+const surfaceSteps=detail=>2+detail*2;
+const surfacePerimeter=(ring,steps)=>ring.flatMap(([x,y],i)=>{
+  const [a,b]=ring[(i+1)%ring.length];
+  return Array.from({length:steps},(_,j)=>[x+(a-x)*j/steps,y+(b-y)*j/steps]);
+});
+
+// Each tile samples one world-space field while remaining a closed solid.
 // Concentric polygon rings give every footprint comparable sampling density.
 function surface({ring,add,sides,faces,shoulder,sample,detail}){
-  const steps=2+(detail??2)*2,n=ring.length;
-  const edge=ring.flatMap(([x,y],i)=>{
-    const [a,b]=ring[(i+1)%n];
-    return Array.from({length:steps},(_,j)=>[x+(a-x)*j/steps,y+(b-y)*j/steps]);
-  });
+  const steps=surfaceSteps(detail),n=ring.length,edge=surfacePerimeter(ring,steps);
   const layers=steps/2,length=edge.length;
   const top=(layer)=>{
     const points=edge.map(([x,y])=>[x*layer/layers,y*layer/layers]);
@@ -111,23 +113,28 @@ export function generateTile(project,row,column,trusted=false,previewDetail) {
   };
   const capPoint=(a,d)=>{const [u,v]=rotated(a,d);return [offset[0]+u,offset[1]+v];};
   let handled;
-  if(simple)handled=false;
-  else if(s.family==='flared'&&previewDetail!==0){
+  if(s.family==='flared'){
     const angle=pose?leanAngle:radians(residual);
     buildFlaredCup({shape:s,ring,shoulder,add,sides,faces,offset,direction:[Math.cos(angle),Math.sin(angle)],b,height,detail:previewDetail??s.detail});
     handled=true;
-  }else if(sponge){
-    poreDiameter=buildSponge({shape:s,ring,footStart,inset,shoulder,offset,residual,b,height,row,column,detail:previewDetail??s.detail,add,sides,faces});
-    handled=true;
   }else if(s.family==='surface'){
     const span=gridMetrics(p.layout);
+    const sample=(u,v)=>s.minHeight+(s.maxHeight-s.minHeight)*fieldValue(p,.5+(x+transform[0]*u+transform[4]*v)/span.width,.5+(y+transform[1]*u+transform[5]*v)/span.height);
     height=s.minHeight;
-    const sample=(u,v)=>{
-      const value=fieldValue(p,.5+(x+transform[0]*u+transform[4]*v)/span.width,.5+(y+transform[1]*u+transform[5]*v)/span.height);
-      const z=s.minHeight+(s.maxHeight-s.minHeight)*value;
-      height=Math.max(height,z);return z;
-    };
-    surface({ring,add,sides,faces,shoulder,sample,detail:previewDetail??s.detail});handled=true;
+    surface({ring,add,sides,faces,shoulder,detail:previewDetail??s.detail,sample:(u,v)=>{
+      const z=sample(u,v);height=Math.max(height,z);return z;
+    }});
+    // Plate grouping/limits use the print height even with a lighter preview.
+    if(previewDetail!==undefined){
+      const steps=surfaceSteps(s.detail),edge=surfacePerimeter(fullRing,steps),layers=steps/2;
+      height=sample(0,0);
+      for(let layer=1;layer<=layers;layer++)for(const [u,v] of edge)height=Math.max(height,sample(u*layer/layers,v*layer/layers));
+    }
+    handled=true;
+  }else if(simple)handled=false;
+  else if(sponge){
+    poreDiameter=buildSponge({shape:s,ring,footStart,inset,shoulder,offset,residual,b,height,row,column,detail:previewDetail??s.detail,add,sides,faces});
+    handled=true;
   }else handled=buildForm({shape:s,ring,w,h,residual,b,height,relief,add,sides,faces,shoulder,fit,capPoint,detail:previewDetail,seed:(p.field.seed^Math.imul(row+1,19349663)^Math.imul(column+1,73856093))>>>0});
   if(!handled&&s.family==='peak'){
     const peak=add(fit([offset]),height);for(let i=0;i<n;i++)faces.push(shoulder+i,shoulder+(i+1)%n,peak);

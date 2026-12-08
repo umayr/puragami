@@ -1,7 +1,7 @@
 // A solid with a deep, thin-rimmed bowl. Each pair of upper rings uses the
 // same rays and height profile, so the rim thickness cannot invert on tilt.
 export function buildFlaredCup({shape,ring,shoulder,add,sides,faces,offset,direction,b,height,detail}){
-  const n=ring.length,relief=height-b,levels=detail===0?2:3+detail;
+  const n=ring.length,relief=height-b,levels=detail===0?1:3+detail;
   const radius=Math.min(...ring.map(([x,y],i)=>{
     const [u,v]=ring[(i+1)%n];return (x*v-y*u)/Math.hypot(u-x,v-y);
   }));

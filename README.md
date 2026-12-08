@@ -12,7 +12,7 @@ Puragami (plastic + origami) is a JavaScript-only browser app for designing para
 - Tile colours stay assigned during geometry and pattern edits. Use **Reassign from current design** to update the mapping deliberately. **Colour randomness** and **Colour seed** vary only the palette assignment; choose scatter or clusters.
 - **Match filament colours** suggests named nominal swatches from a bundled source, filtered by make, material and finish, or from **My spools** stored in this browser. Suggestions do not verify stock, constrain slicer profiles or predict the printed colour.
 - Click a tile to inspect its dimensions, print warnings and STL export in a canvas overlay. The camera toolbar also has an **Inspect first tile** shortcut. Maximize the canvas, switch to the numbered rear guide, or turn on triangle wires.
-- **Flared coral cup** adds tilt and rim thickness. Pair it with **Irregular cells** for independently printable variable-size cups; the packer compares a variable-size layout against the original shelf packing. Use **Coral Shoal** to try it.
+- **Flared coral cup** adds tilt and rim thickness. Pair it with **Irregular cells** for independently printable variable-size cups; the packer compares a variable-size layout against the original shelf packing. Use **Coral Shoal** to try it. Its **0.25 mm** assembly gap and lower cell rounding bring the parts closer on the wall; print-bed spacing is independent.
 - On desktop, drag the divider to resize the independently scrolling design controls. When the divider has focus, use the arrow keys; double-click resets it. Rename the design in **Project settings** at the bottom of the sidebar.
 - Undo/redo, save/open project JSON, and download PNGs, STL parts, or packed 3MF plates.
 - Browser-local autosave keeps one active project. If a saved record is invalid, the app reports recovery rather than silently treating it as valid. Save a JSON backup for portability.
@@ -39,7 +39,11 @@ npm run build
 npm run preview
 ```
 
-Preview is served at <http://127.0.0.1:4173> by default. Open [Showcase](http://127.0.0.1:4173/showcase.html) for twelve original designs rendered in the editor. The gallery is plain HTML/CSS and local WebP files. Each image opens the settings used for its render. To regenerate it after changing `scripts/showcase-designs.mjs`, build the editor and run the preview first, then run `node scripts/build-showcase.mjs` with Playwright Chromium installed. Build again to copy the generated gallery to `dist/`.
+Preview is served at <http://127.0.0.1:4173> by default. Open [Showcase](http://127.0.0.1:4173/showcase.html) for sixteen original designs rendered in the editor. The gallery is plain HTML/CSS and local WebP files. Each image opens the settings used for its render. To regenerate it after changing `scripts/showcase-designs.mjs`, build the editor and run the preview first, then run `node scripts/build-showcase.mjs` with Playwright Chromium installed. Build again to copy the generated gallery to `dist/`.
+
+## Publication and license
+
+Source is [MIT licensed](LICENSE). The static build includes dependency and filament catalog notices.
 
 ## Tests
 

@@ -16,13 +16,17 @@ const download=async(page,action)=>{
 
 test('irregular shoal geometry and plate preview stay editable and pack with real part sizes',async({page})=>{
   await page.goto('/showcase.html');await page.getByRole('link',{name:/Coral Shoal/}).click();await ready(page);
-  await expect(page.getByLabel('Footprint',{exact:true})).toHaveValue('organic');
+  const footprint=page.getByLabel('Footprint',{exact:true}),gap=page.getByRole('spinbutton',{name:'Gap value',exact:true});
+  await expect(footprint).toHaveValue('organic');await expect(gap).toHaveValue('0.25');
   await expect(page.getByLabel('Shape',{exact:true})).toHaveValue('flared');
+  await footprint.selectOption('circle');await expect(gap).toHaveValue('0.5');
+  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(gap).toHaveValue('0.25');
   const seed=page.getByRole('spinbutton',{name:'Cell seed value'});
   await seed.fill('927');await seed.press('Tab');
   const rows=page.getByRole('spinbutton',{name:'Rows value'}),columns=page.getByRole('spinbutton',{name:'Columns value'});
   await rows.fill('3');await rows.press('Tab');await columns.fill('3');await columns.press('Tab');await ready(page);
-  expect((await snapshot(page)).layout.cellSeed).toBe(927);
+  const project=await snapshot(page);
+  expect(project.layout.cellSeed).toBe(927);expect(project.print.spacing).toBe(3);
   await page.getByRole('button',{name:'Export parts'}).click();
   const zip=unzipSync(await download(page,()=>page.getByRole('button',{name:'Download package'}).click()));
   const manifest=JSON.parse(strFromU8(zip['manifest.json']));

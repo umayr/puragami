@@ -68,6 +68,23 @@ test('flared cups preserve exact packing bounds, valid mesh and IDs after maskin
   expect(strFromU8(files['assembly-rear.svg'])).toContain('R02-C02');
 });
 
+test('dense flared previews keep the printable cup cavity under the triangle budget',()=>{
+  const p=shoal();Object.assign(p.layout,{footprint:'circle',gap:.5,rows:100,columns:100});
+  Object.assign(p.shape,{base:'step',detail:3,pose:'fixed',paramVariation:0,rimTilt:0,cupDepth:.82});
+  const plan=panelPlan(p,true),low=plan.first,full=generateTile(p,0,0);
+  expect(plan.detail).toBe(0);
+  expect(low.positions.length/9*plan.count).toBeLessThanOrEqual(1200000);
+  expect(validateMesh(low.positions).valid).toBe(true);
+  expect(low.height).toBe(full.height);
+  const centerDepths=[];
+  for(let i=0;i<low.positions.length;i+=3){
+    const [x,y,z]=low.positions.subarray(i,i+3);
+    if(Math.hypot(x-low.dimensions[0]/2,y-low.dimensions[1]/2)<1e-5&&z>low.baseThickness)centerDepths.push(z);
+  }
+  expect(centerDepths.length).toBeGreaterThan(0);
+  expect(Math.max(...centerDepths)).toBeLessThan(low.height);
+});
+
 test('circles use staggered centers and dense detailed previews remain bounded',()=>{
   const p=createDefaultProject();Object.assign(p.layout,{footprint:'circle',rows:5,columns:6,tileSize:30,gap:2});
   const a=tilePlacement(p,0,0),b=tilePlacement(p,1,0);
@@ -75,6 +92,8 @@ test('circles use staggered centers and dense detailed previews remain bounded',
   expect(generatePanel(p).tiles).toHaveLength(30);
   Object.assign(p.layout,{rows:100,columns:100});
   Object.assign(p.shape,{family:'surface',base:'step',detail:3});
-  const plan=panelPlan(p,true);
+  const plan=panelPlan(p,true),printTile=generateTile(p,0,0);
   expect(plan.first.positions.length/9*plan.count).toBeLessThanOrEqual(1200000);
+  expect(plan.first.dimensions).toEqual(printTile.dimensions);
+  expect(validateMesh(plan.first.positions).valid).toBe(true);
 });

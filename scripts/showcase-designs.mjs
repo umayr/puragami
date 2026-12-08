@@ -1,10 +1,19 @@
 import { PRESETS, reassignColours, validateProject } from '../src/engine/project.js';
 import { HEIGHT_MAP_SIZE } from '../src/engine/fields.js';
+import { STENCIL_SIZE } from '../src/engine/layout.js';
+
+const bloomMask=Array.from({length:STENCIL_SIZE**2},(_,i)=>{
+  const x=(i%STENCIL_SIZE+.5)/STENCIL_SIZE-.5,y=(Math.floor(i/STENCIL_SIZE)+.5)/STENCIL_SIZE-.5;
+  const r=Math.hypot(x,y),petal=Math.cos(5*Math.atan2(y,x));
+  return r>.14&&r<.39+.075*petal?'1':'0';
+}).join('');
 
 // These are original editable variants. Capture and link generation consume
 // the same validated snapshot; the static gallery never needs React or WebGL.
 function study(id, source, title, caption, {layout,shape,field,colors,mode,view,palette}={}){
-  const project=structuredClone(PRESETS.find(p=>p.id===source).project);
+  const preset=PRESETS.find(p=>p.id===source);
+  if(!preset)throw Error(`Showcase design ${id} was based on an unknown preset: ${source}.`);
+  const project=structuredClone(preset.project);
   project.title=title;
   Object.assign(project.layout,layout);
   Object.assign(project.shape,shape);
@@ -64,5 +73,30 @@ export const designs=[
   study('pool','rain-on-stone','Still Pool','A continuous interference pattern on hexagonal cells',{
     layout:{rows:13,columns:14,footprint:'hex',silhouette:'diamond',gap:.7},shape:{family:'surface',minHeight:5,maxHeight:55,detail:3},
     field:{type:'ripple',frequency:1.68,warp:.4,phase:25},colors:['#64787f','#819ba0','#a2b8b9'],view:{background:'#e1e8e5',lightAngle:168},
+  }),
+  study('leaf-fan','vein-study','Leaf Fan','Veined leaves sweep diagonally across organic cells',{
+    layout:{rows:10,columns:12,footprint:'organic',silhouette:'oval',tileSize:38,gap:1.4},
+    shape:{base:'bevel',pose:'flow',variation:.72,minHeight:5,maxHeight:32,rotation:42,curve:1.35,detail:3},
+    field:{type:'wave',frequency:2.3,angle:42,phase:18},colors:['#dce8bd','#a9c77d','#78a65e','#497b4e','#315d48'],
+    view:{background:'#e6eadb',lightAngle:138},
+  }),
+  study('mushroom-grove','mushroom-canopy','Mushroom Grove','Rounded caps rise in a staggered field of forest hues',{
+    layout:{rows:11,columns:12,footprint:'circle',silhouette:'oval',tileSize:36,gap:1.2},
+    shape:{base:'straight',pose:'scatter',variation:.8,minHeight:5,maxHeight:34,curve:1.1,detail:3},
+    field:{type:'noise',frequency:2.1,seed:173},colors:['#f1d8a8','#d6a65f','#b47749','#765744'],
+    view:{background:'#e9e3d6',lightAngle:146},
+  }),
+  study('angular-quilt','triangle-crease','Angular Quilt','Sharp triangular folds alternate in a compact stone quilt',{
+    layout:{rows:12,columns:14,footprint:'triangle',silhouette:'diamond',tileSize:34,gap:1},
+    shape:{family:'fold',base:'step',pose:'scatter',variation:.68,minHeight:5,maxHeight:36,rotation:28,lobes:4,detail:3},
+    field:{type:'wave',frequency:3.1,angle:128,phase:35},colors:['#d7e0e6','#9eafbd','#71879c','#4e667e','#344b63'],
+    view:{background:'#e2e6e8',lightAngle:152},
+  }),
+  study('modular-bloom','repeat-garden','Modular Bloom','A petal-shaped stencil opens the centre of a tiled mosaic',{
+    layout:{rows:18,columns:18,footprint:'square',silhouette:'stencil',stencil:bloomMask,tileSize:31,gap:1.5},
+    shape:{family:'taper',base:'bevel',pose:'fixed',minHeight:5,maxHeight:24,taper:.7,rotation:6,offsetX:0,offsetY:0},
+    field:{type:'rings',frequency:1.8,centerX:.5,centerY:.5,radius:.72,falloff:2.4},
+    colors:['#f4d782','#e9a75e','#db7656','#9e6477','#596c89'],palette:{mode:'position',randomAmount:.34,randomStyle:'clusters',randomSeed:908},
+    view:{background:'#ebe4d8',lightAngle:130},
   }),
 ];
