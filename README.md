@@ -4,13 +4,15 @@ Puragami (plastic + origami) is a JavaScript-only browser app for designing para
 
 ## Features
 
-- Combine square, staggered hexagon, alternating triangle, or spaced pentagon footprints with 16 relief shapes and straight, bevelled or stepped bases. Edit shape-specific settings such as twist, cup depth, vein sharpness and detail.
-- Explore 28 original studies grouped into Polygons, Peaks, Folds, Radial, Organic and Modular. Nine patterns include angular folds, spiral and crater fields, ripples and repeating mosaic. Randomize a category or the whole design, and undo any result.
-- Use **Continuous surface** to sample one pattern across the panel, or vary individual tile angles and lean with **Tile pose**. See the [Paragami catalog comparison and gaps](docs/CATALOG_COVERAGE.md).
+- Combine square, staggered hexagon, alternating triangle, spaced pentagon, staggered circle, or seeded irregular footprints with 17 relief shapes and straight, bevelled or stepped bases. Edit shape-specific settings such as twist, cup depth, vein sharpness and detail.
+- Explore 30 original studies grouped into Polygons, Peaks, Folds, Radial, Organic and Modular. Patterns include angular folds, spirals, craters, ripples, repeating mosaic, and a local image height map. Height bands add stepped contours to any pattern. Randomize a category or the whole design, and undo any result.
+- Use **Continuous surface** to sample one pattern across the panel, or vary individual tile angles and lean with **Tile pose**. See the [per-design Paragami comparison](docs/catalog/README.md).
 - **Parameter variation** adds repeatable per-tile differences in height, rotation and the active shape dimensions. Its independent seed leaves the grid, colours, print profile and assembly IDs unchanged. The **Coral sponge** shape clusters three or four irregular mouths per tile, with closed cups or through-pores.
 - Shape the panel with an oval, diamond, archipelago or local image stencil. Hidden cells never become print parts, and remaining tile IDs do not change.
-- Tile colours stay assigned during geometry and pattern edits. Use **Reassign from current design** to update the mapping deliberately, or randomize the palette separately.
+- Tile colours stay assigned during geometry and pattern edits. Use **Reassign from current design** to update the mapping deliberately. **Colour randomness** and **Colour seed** vary only the palette assignment; choose scatter or clusters.
+- **Match filament colours** suggests named nominal swatches from a bundled source, filtered by make, material and finish, or from **My spools** stored in this browser. Suggestions do not verify stock, constrain slicer profiles or predict the printed colour.
 - Click a tile to inspect its dimensions, print warnings and STL export in a canvas overlay. The camera toolbar also has an **Inspect first tile** shortcut. Maximize the canvas, switch to the numbered rear guide, or turn on triangle wires.
+- **Flared coral cup** adds tilt and rim thickness. Pair it with **Irregular cells** for independently printable variable-size cups; the packer compares a variable-size layout against the original shelf packing. Use **Coral Shoal** to try it.
 - On desktop, drag the divider to resize the independently scrolling design controls. When the divider has focus, use the arrow keys; double-click resets it. Rename the design in **Project settings** at the bottom of the sidebar.
 - Undo/redo, save/open project JSON, and download PNGs, STL parts, or packed 3MF plates.
 - Browser-local autosave keeps one active project. If a saved record is invalid, the app reports recovery rather than silently treating it as valid. Save a JSON backup for portability.
@@ -37,7 +39,7 @@ npm run build
 npm run preview
 ```
 
-Preview is served at <http://127.0.0.1:4173> by default. Open [Showcase](http://127.0.0.1:4173/showcase.html) for nine original designs rendered in the editor. The gallery is plain HTML/CSS and local WebP files. Each image opens the settings used for its render. To regenerate it after changing `scripts/showcase-designs.mjs`, build the editor and run the preview first, then run `node scripts/build-showcase.mjs` with Playwright Chromium installed. Build again to copy the generated gallery to `dist/`.
+Preview is served at <http://127.0.0.1:4173> by default. Open [Showcase](http://127.0.0.1:4173/showcase.html) for twelve original designs rendered in the editor. The gallery is plain HTML/CSS and local WebP files. Each image opens the settings used for its render. To regenerate it after changing `scripts/showcase-designs.mjs`, build the editor and run the preview first, then run `node scripts/build-showcase.mjs` with Playwright Chromium installed. Build again to copy the generated gallery to `dist/`.
 
 ## Tests
 
@@ -60,11 +62,13 @@ The browser tests cover Chromium, Firefox, and WebKit. See [docs/VALIDATION.md](
 
 ## Projects and exports
 
-Project files are editable `.puragami.json` documents, not meshes. The editor saves V5 and opens V1–V4. Older designs open with per-parameter variation off, preserving their existing pose and geometry; V1 keeps its original colour assignment and unengraved backs.
+Project files are editable `.puragami.json` documents, not meshes. The editor saves V6 and opens V1–V5. Older designs open with per-parameter variation off, preserving their existing pose and geometry; V1 keeps its original colour assignment and unengraved backs.
 
-**Share → Copy link** encodes a validated snapshot of the project’s parameter names and values as UTF-8 JSON in a versioned base64url fragment (`#design=v1.…`). The recipient opens a separate editable copy without using or overwriting their normal autosave. Use **Save** to keep edits or **Share** again to make a new snapshot. The fragment is not sent to the web host, but it is not encrypted: anyone with the link can read the project title, settings and binary stencil mask. It carries no source image, slicer template, or account information. Some messaging tools truncate long links; a project file is the alternative.
+**Share → Copy link** encodes a validated snapshot of the project’s parameter names and values as UTF-8 JSON in a versioned base64url fragment (`#design=v1.…`). The recipient opens a separate editable copy without using or overwriting their normal autosave. Use **Save** to keep edits or **Share** again to make a new snapshot. The fragment is not sent to the web host, but it is not encrypted: anyone with the link can read the project title, settings and binary stencil mask. It carries no source image, slicer template, personal spool name, or account information. Assigned filament references are opaque IDs; the palette HEX values remain usable without a matching catalog or local spool. Some messaging tools truncate long links; a project file is the alternative.
 
 Use **Layout → Silhouette → Image stencil** to define a map or outline from your own PNG, JPEG or WebP. Light pixels keep tiles; dark or transparent pixels hide them. The mask is sampled locally at 48 × 48 and stretched to the selected grid. The project stores the mask, not the source image; only kept cells are included in print packages and assembly maps.
+
+Use **Pattern → Image height map** to sample your own raster into a 24 × 24 luminance grid. Light values produce taller relief and can be inverted. The grid is separate from the visibility stencil and may be included in a project or share link; the source image is not included.
 
 Both export ZIPs include project JSON, a manifest, and **front and rear** SVG assembly maps. Coordinates are in millimetres. The individual-parts option exports STL; STL contains no colour information.
 
@@ -85,6 +89,7 @@ Plate preview shows footprint bounds, not brims, supports, the print head, or th
 - `src/workers/`: revision-tagged generation and cancellable snapshot exports off the UI thread.
 - `src/Viewport.jsx`: merged low-poly chunks, demand rendering, picking and camera controls.
 - `src/studio.jsx`: bounded history, IndexedDB autosave/recovery and worker lifecycle.
+- `public/filaments/`: on-demand offline swatch snapshot; see [catalog source and reproducibility](docs/FILAMENT_CATALOG.md).
 - `src/share.js` and `public/showcase.html`: validated project URLs and a static gallery generated from canonical design snapshots.
 - `src/export/`: recessed IDs, binary STL, packed generic 3MF, manifests and mirrored assembly maps.
 

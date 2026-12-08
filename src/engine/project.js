@@ -1,8 +1,9 @@
-import { FIELD_TYPES, fieldValue } from './fields.js';
+import { FIELD_TYPES, HEIGHT_MAP_SIZE, fieldValue } from './fields.js';
 import { activeCells, FOOTPRINTS, gridMetrics, SILHOUETTES, STENCIL_SIZE } from './layout.js';
 export { FOOTPRINTS, SILHOUETTES, STENCIL_SIZE, footprintDimensions } from './layout.js';
 export { FIELD_TYPES };
 import { STUDIES } from './studies.js';
+import { cellRandom } from './variation.js';
 
 export const PALETTES = [
   { name: 'Terracotta', colors: ['#f1d4bc','#e7b18f','#d68b68','#b86144','#84432f'] },
@@ -22,13 +23,13 @@ export const PRINTERS = [
 export const SHAPE_GROUPS=[['Polygons',[['taper','Tapered block'],['twist','Twisted polygon']]],['Peaks',[['peak','Faceted peak'],['cone','Rounded cone'],['coral','Coral cup'],['flared','Flared coral cup']]],['Folds',[['ridge','Ridge'],['fold','Pleated fold'],['surface','Continuous surface']]],['Radial',[['bowl','Crater bowl'],['helix','Helical ramp'],['dome','Dome']]],['Organic',[['leaf','Veined leaf'],['mushroom','Mushroom'],['moss','Moss cushion'],['ripple','Water ripples'],['sponge','Coral sponge']]]];
 export const SHAPES=SHAPE_GROUPS.flatMap(([,forms])=>forms);
 export const BASES = [['straight','Straight'],['bevel','Bevelled foot'],['step','Stepped plinth']];
-const field = {type:'wave',frequency:1.6,angle:35,phase:0,centerX:.5,centerY:.5,radius:.6,falloff:2,invert:false,seed:42,octaves:3,warp:.5,repeat:3};
+const field = {type:'wave',frequency:1.6,angle:35,phase:0,centerX:.5,centerY:.5,radius:.6,falloff:2,invert:false,seed:42,octaves:3,warp:.5,repeat:3,heightMap:'',levels:0};
 const print = {preset:'custom',bedX:220,bedY:220,bedZ:250,minFeature:1,margin:5,spacing:3,nozzle:.4,engrave:true};
 const dimensionsDefault = {rows:20,columns:20,tileSize:30,gap:1,footprint:'square',silhouette:'full',stencil:'',stencilInvert:false,cellJitter:.84,cellSeed:42};
 const defaults = {
   schemaVersion:6,generatorVersion:6,title:'Tidal study',layout:dimensionsDefault,
   shape:{family:'taper',base:'straight',baseInset:.1,minHeight:6,maxHeight:60,baseThickness:2,taper:.32,offsetX:.12,offsetY:-.06,rotation:0,alternate:false,ridge:.6,cupDepth:.45,lobes:6,strength:.85,twist:24,curve:1,detail:2,pose:'fixed',variation:.6,paramSeed:42,paramVariation:0,pores:'cups',rimThickness:1.15,rimTilt:.5},
-  field,palette:{colors:PALETTES[0].colors,mode:'height',anchor:{field:{...field},rows:20,columns:20}},print,
+  field,palette:{colors:PALETTES[0].colors,mode:'height',anchor:{field:{...field},rows:20,columns:20},randomAmount:0,randomStyle:'scatter',randomSeed:42,spools:[]}, print,
   view:{edges:false,wireframe:false,lightAngle:45,background:'#e9e8e2'},
 };
 export function createDefaultProject(){return structuredClone(defaults);}
@@ -41,9 +42,11 @@ const choice=(v,path,values)=>{if(!values.includes(v))throw Error(`${path} must 
 const color=(v,path)=>{if(typeof v!=='string'||!/^#[0-9a-f]{6}$/i.test(v))throw Error(`${path} must be an RGB hex colour.`);return v;};
 const object=(v,path)=>{if(!v||typeof v!=='object'||Array.isArray(v))throw Error(`${path} must be an object.`);return v;};
 const count=(v,path)=>number(v,path,1,100,true);
-function validateField(input,path) {
-  const f={warp:.5,repeat:3,...object(input,path)},n=(key,min,max,int)=>number(f[key],`${path}.${key}`,min,max,int);
-  return {type:choice(f.type,`${path}.type`,FIELD_TYPES.map(([id])=>id)),frequency:n('frequency',.1,12),angle:n('angle',0,360),phase:n('phase',0,360),centerX:n('centerX',0,1),centerY:n('centerY',0,1),radius:n('radius',.05,2),falloff:n('falloff',.2,8),invert:flag(f.invert,`${path}.invert`),seed:n('seed',0,4294967295,true),octaves:n('octaves',1,6,true),warp:n('warp',0,2),repeat:n('repeat',2,8,true)};
+function validateField(input,path,current) {
+  const f={warp:.5,repeat:3,heightMap:'',levels:0,...object(input,path)},n=(key,min,max,int)=>number(f[key],`${path}.${key}`,min,max,int);
+  const heightMap=current?f.heightMap:'',levels=current&&f.levels!==0?n('levels',2,12,true):0;
+  if(typeof heightMap!=='string'||(heightMap&&(heightMap.length!==HEIGHT_MAP_SIZE**2||/[^0-9a-f]/i.test(heightMap))))throw Error(`${path} height map is invalid.`);
+  return {type:choice(f.type,`${path}.type`,FIELD_TYPES.map(([id])=>id).filter(id=>current||id!=='height-map')),frequency:n('frequency',.1,12),angle:n('angle',0,360),phase:n('phase',0,360),centerX:n('centerX',0,1),centerY:n('centerY',0,1),radius:n('radius',.05,2),falloff:n('falloff',.2,8),invert:flag(f.invert,`${path}.invert`),seed:n('seed',0,4294967295,true),octaves:n('octaves',1,6,true),warp:n('warp',0,2),repeat:n('repeat',2,8,true),heightMap,levels};
 }
 export function validateProject(input){
   const value=object(input,'Project');
@@ -72,10 +75,18 @@ export function validateProject(input){
   if(legacy&&![0,90,180,270].includes(shape.rotation))throw Error('Invalid legacy rotation.');
   if(shape.baseThickness>=shape.minHeight)throw Error('Base thickness must be smaller than minimum height.');
   if(shape.minHeight>shape.maxHeight)throw Error('Minimum height must not exceed maximum height.');
-  const field=validateField(value.field,'Pattern');
+  const field=validateField(value.field,'Pattern',current);
   if(!Array.isArray(p.colors)||p.colors.length<1||p.colors.length>8)throw Error('Palette must contain 1–8 colours.');
   const source=legacy?{field,rows:layout.rows,columns:layout.columns}:object(p.anchor,'Colour assignment');
-  const palette={colors:Array.from(p.colors,c=>color(c,'Palette colour')),mode:choice(p.mode,'Colour by',['height','position','solid']),anchor:{rows:count(source.rows,'Colour source rows'),columns:count(source.columns,'Colour source columns'),field:validateField(source.field,'Colour source pattern')}};
+  const palette={colors:Array.from(p.colors,c=>color(c,'Palette colour')),mode:choice(p.mode,'Colour by',['height','position','solid']),anchor:{rows:count(source.rows,'Colour source rows'),columns:count(source.columns,'Colour source columns'),field:validateField(source.field,'Colour source pattern',current)},randomAmount:current?number(p.randomAmount??0,'Colour randomness',0,1):0,randomStyle:current?choice(p.randomStyle??'scatter','Colour distribution',['scatter','clusters']):'scatter',randomSeed:current?number(p.randomSeed??42,'Colour seed',0,4294967295,true):42,spools:[]};
+  if(current&&p.spools!==undefined){
+    if(!Array.isArray(p.spools)||(p.spools.length&&p.spools.length!==p.colors.length))throw Error('Filament references must line up with palette colours.');
+    palette.spools=p.spools.map(id=>{
+      if(id===null)return null;
+      if(typeof id!=='string'||!/^(sm|own):[a-f0-9]{16}$/.test(id))throw Error('Invalid filament reference.');
+      return id;
+    });
+  }
   const basePrint=legacy?{...print,...pr,preset:'custom',engrave:false}:pr;
   const validatedPrint={preset:choice(basePrint.preset,'Printer',['custom',...PRINTERS.map(p=>p.id)]),bedX:number(basePrint.bedX,'Bed width',5,1000),bedY:number(basePrint.bedY,'Bed depth',5,1000),bedZ:number(basePrint.bedZ,'Build height',5,1000),minFeature:number(basePrint.minFeature,'Minimum feature',.1,5),margin:number(basePrint.margin,'Plate margin',0,50),spacing:number(basePrint.spacing,'Part spacing',.5,30),nozzle:number(basePrint.nozzle,'Nozzle diameter',.2,1.2),engrave:flag(basePrint.engrave,'Engrave IDs')};
   const view={edges:flag(vw.edges,'Edges'),wireframe:legacy?false:flag(vw.wireframe,'Wireframe'),lightAngle:number(vw.lightAngle,'Light angle',0,360),background:color(vw.background,'Background')};
@@ -107,11 +118,18 @@ export const PRESETS=[...featured,...STUDIES.map(study=>{
   return {id:study.id,name:study.name,category:study.category,description:study.description,project:validateProject(reassignColours(p))};
 })];
 export function colorIndex(p,tile){
-  const {mode,anchor,colors}=p.palette;
+  const {mode,anchor,colors,randomAmount,randomSeed,randomStyle}=p.palette;
   if(mode==='solid')return 0;
   const c=Math.min(tile.column??0,anchor.columns-1),r=Math.min(tile.row??0,anchor.rows-1);
-  const v=mode==='position'?c/(anchor.columns-1||1):fieldValue(anchor,(c+.5)/anchor.columns,1-(r+.5)/anchor.rows);
-  return Math.min(colors.length-1,Math.floor(Math.max(0,v)*colors.length));
+  const u=(c+.5)/anchor.columns,y=1-(r+.5)/anchor.rows;
+  const v=mode==='position'?c/(anchor.columns-1||1):fieldValue(anchor,u,y);
+  const pick=value=>Math.min(colors.length-1,Math.floor(Math.max(0,value)*colors.length));
+  if(!randomAmount)return pick(v);
+  if(randomStyle==='clusters'){
+    const noise=fieldValue({field:{type:'noise',seed:randomSeed,frequency:6,octaves:2,phase:0}},u,y);
+    return pick(v+(noise-v)*randomAmount);
+  }
+  return cellRandom(randomSeed,r,c,61)<randomAmount?pick(cellRandom(randomSeed,r,c,62)):pick(v);
 }
 export function usePrinterPreset(project,id){
   const preset=PRINTERS.find(p=>p.id===id);

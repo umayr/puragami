@@ -1,4 +1,5 @@
-export const FIELD_TYPES=[['wave','Directional wave'],['rings','Radial rings'],['bulge','Bulge'],['noise','Organic noise'],['fold','Angular folds'],['crater','Crater'],['spiral','Spiral'],['ripple','Intersecting ripples'],['mosaic','Repeating mosaic']];
+export const FIELD_TYPES=[['wave','Directional wave'],['rings','Radial rings'],['bulge','Bulge'],['noise','Organic noise'],['fold','Angular folds'],['crater','Crater'],['spiral','Spiral'],['ripple','Intersecting ripples'],['mosaic','Repeating mosaic'],['height-map','Image height map']];
+export const HEIGHT_MAP_SIZE=24;
 const TAU=Math.PI*2;
 const clamp = x => Math.max(0, Math.min(1, x));
 const mix = (a,b,t) => a+(b-a)*t;
@@ -15,7 +16,15 @@ function noise(x,y,seed) {
 export function fieldValue(project,u,v) {
   const f=project.field, phase=f.phase*Math.PI/180;
   let value;
-  if(f.type==='wave') {
+  if(f.type==='height-map'){
+    if(!f.heightMap)value=.5;
+    else{
+      const max=HEIGHT_MAP_SIZE-1,x=clamp(u)*max,y=(1-clamp(v))*max;
+      const a=Math.floor(x),b=Math.floor(y),c=Math.min(max,a+1),d=Math.min(max,b+1);
+      const at=(column,row)=>Number.parseInt(f.heightMap[row*HEIGHT_MAP_SIZE+column],16)/15;
+      value=mix(mix(at(a,b),at(c,b),x-a),mix(at(a,d),at(c,d),x-a),y-b);
+    }
+  } else if(f.type==='wave') {
     const a=f.angle*Math.PI/180;
     value=.5+.5*Math.sin(((u-.5)*Math.cos(a)+(v-.5)*Math.sin(a))*Math.PI*2*f.frequency+phase);
   } else if(f.type==='rings') {
@@ -46,5 +55,6 @@ export function fieldValue(project,u,v) {
     for(let i=0;i<f.octaves;i++) { total+=amp*noise(u*freq+17,v*freq+31,(f.seed+i*1013)>>>0);weight+=amp;amp*=.5;freq*=2; }
     value=total/weight;
   }
-  return clamp(f.invert?1-value:value);
+  value=clamp(f.invert?1-value:value);
+  return f.levels>1?Math.round(value*(f.levels-1))/(f.levels-1):value;
 }

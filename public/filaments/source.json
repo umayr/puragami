@@ -1,0 +1,11 @@
+{
+  "source": "SpoolmanDB-Community",
+  "sourceUrl": "https://icezaza2543.github.io/SpoolmanDB-Community/filaments.json",
+  "sourceCommit": "ca9887e299e7c07037bccddef4110be6bf79995c",
+  "sha256": "18e0a6d151845d30c9cc1f629aec29e6523a6dfe7863d245f1d6c0c0eea4bac0",
+  "license": "MIT",
+  "rawVariants": 52177,
+  "swatches": 30176,
+  "brands": 491,
+  "normalization": "Group identical make/name/material/finish/swatches; retain optional identifiers and known diameters. Nominal colors are not calibrated."
+}

@@ -1,14 +1,16 @@
 import { PRESETS, reassignColours, validateProject } from '../src/engine/project.js';
+import { HEIGHT_MAP_SIZE } from '../src/engine/fields.js';
 
 // These are original editable variants. Capture and link generation consume
 // the same validated snapshot; the static gallery never needs React or WebGL.
-function study(id, source, title, caption, {layout,shape,field,colors,mode,view}={}){
+function study(id, source, title, caption, {layout,shape,field,colors,mode,view,palette}={}){
   const project=structuredClone(PRESETS.find(p=>p.id===source).project);
   project.title=title;
   Object.assign(project.layout,layout);
   Object.assign(project.shape,shape);
   Object.assign(project.field,field);
   Object.assign(project.view,view);
+  Object.assign(project.palette,palette);
   if(colors)project.palette.colors=colors;
   return {id,caption,project:validateProject(reassignColours(project,mode))};
 }
@@ -26,7 +28,7 @@ export const designs=[
     colors:['#bfe8dc','#7bbaa9','#519a90','#26737b','#215267'],view:{background:'#dce6e0',lightAngle:170},
   }),
   study('coral-shoal','coral-shoal','Coral Shoal','Tilted coral cups packed on irregular cells',{
-    colors:['#eee1c7','#e49576','#ce694e','#a73940','#762c47'],view:{background:'#ece7df',lightAngle:148},
+    colors:['#eee1c7','#e49576','#ce694e','#a73940','#762c47'],palette:{randomAmount:.3,randomStyle:'scatter',randomSeed:525},view:{background:'#ece7df',lightAngle:148},
   }),
   study('sponge-bed','sponge-bed','Sponge Bed','Irregular clusters with real through-pores',{
     shape:{pores:'through'},colors:['#e6ba9e','#d9a183','#c58a72','#b27363'],view:{background:'#ede1d9',lightAngle:150},
@@ -49,6 +51,15 @@ export const designs=[
   }),
   study('pebble-circles','pebble-circles','Pebble Circles','Round bases in a staggered radial composition',{
     layout:{rows:12,columns:15},colors:['#d6d6bf','#b5bdad','#8c9e94','#65877c','#426962'],view:{background:'#dee3d9',lightAngle:136},
+  }),
+  study('terrace-basin','surface-folds','Terrace Basin','An original height map with seven contour bands',{
+    layout:{rows:14,columns:15,footprint:'hex',gap:.7},shape:{maxHeight:39},
+    field:{type:'height-map',levels:7,heightMap:Array.from({length:HEIGHT_MAP_SIZE**2},(_,i)=>{
+      const x=i%HEIGHT_MAP_SIZE/(HEIGHT_MAP_SIZE-1),y=Math.floor(i/HEIGHT_MAP_SIZE)/(HEIGHT_MAP_SIZE-1);
+      const v=.55+.36*Math.sin(13*Math.hypot(x-.43,y-.42)-2*Math.cos(6*y))+.09*Math.sin(10*x+6*y);
+      return Math.round(Math.max(0,Math.min(1,v))*15).toString(16);
+    }).join('')},
+    colors:['#d7dcd7','#9ca999','#7a8e78','#52766a','#344f46'],view:{background:'#e1dfd3',lightAngle:152},
   }),
   study('pool','rain-on-stone','Still Pool','A continuous interference pattern on hexagonal cells',{
     layout:{rows:13,columns:14,footprint:'hex',silhouette:'diamond',gap:.7},shape:{family:'surface',minHeight:5,maxHeight:55,detail:3},
