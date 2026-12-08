@@ -42,29 +42,3 @@ export function useDrawerFocus(open, drawerRef, close, closeOnDesktop) {
     };
   }, [open, drawerRef, close, closeOnDesktop]);
 }
-
-export function useExportFocus(open, initialFocus, close) {
-  useEffect(() => {
-    if (!open) return;
-    const initial = initialFocus.current;
-    initial?.focus();
-    const onKey = (event) => {
-      if (event.key === 'Escape') close();
-      if (event.key !== 'Tab') return;
-      const dialog = initial?.closest('[role="dialog"]');
-      if (!dialog) return;
-      const items = [...dialog.querySelectorAll(focusable)];
-      const first = items[0];
-      const last = items.at(-1);
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, initialFocus, close]);
-}

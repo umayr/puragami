@@ -5,8 +5,7 @@ import {
   colorLab,
   loadFilamentCatalog,
   personalSpool,
-  loadOwnSpools,
-  saveOwnSpools,
+  changeSpoolEntries,
   suggestFilaments,
 } from './filaments.js';
 import { colorIndex, createDefaultProject, validateProject } from './project.js';
@@ -59,15 +58,40 @@ test('suggests distinct nominal swatches and saves own spool names only locally'
   expect(suggestFilaments(entries, ['#447799', '#b94f45'])).toEqual(entries);
   expect(suggestFilaments(entries, ['#447799', '#447799', '#447799'])[2]).toBeNull();
   expect(colorLab('#ffffff')[0]).toBeCloseTo(1, 4);
-  const data = new Map(),
-    storage = { getItem: (key) => data.get(key), setItem: (key, value) => data.set(key, value) };
-  saveOwnSpools(entries, storage);
-  expect(loadOwnSpools(storage)).toEqual(entries);
   const p = createDefaultProject();
   p.palette.colors = entries.map((e) => e.colors[0]);
   p.palette.spools = entries.map((e) => e.id);
   expect(decodeDesignHash(encodeDesignHash(p)).palette).toEqual(p.palette);
   expect(JSON.stringify(decodeDesignHash(encodeDesignHash(p)))).not.toContain('Rust');
+});
+
+test('spool changes preserve unrelated entries and refuse unsafe writes', () => {
+  const spool = personalSpool({ make: 'Test', name: 'Blue', material: 'PLA', color: '#4488bb' });
+  const broken = () => JSON.parse('{');
+  expect(() => changeSpoolEntries(broken, { add: spool })).toThrow();
+  expect(changeSpoolEntries(broken, { reset: true })).toEqual([]);
+  const list = changeSpoolEntries(() => [], { add: spool });
+  expect(changeSpoolEntries(() => list, { reset: true })).toEqual([spool]);
+  expect(changeSpoolEntries(() => list, { remove: 'unknown' })).toEqual([spool]);
+  expect(changeSpoolEntries(() => list, { remove: spool.id })).toEqual([]);
+  const full = Array.from({ length: 1000 }, (_, i) => ({
+    ...spool,
+    id: `own:${i.toString(16).padStart(16, '0')}`,
+  }));
+  expect(() => changeSpoolEntries(() => full, { add: spool })).toThrow(/1000/);
+  for (const records of [
+    [null],
+    [{ ...spool, id: undefined }],
+    [spool, spool],
+    [{ ...spool, colors: [] }],
+    [{ ...spool, make: '' }],
+    [{ ...spool, id: 'bad' }],
+  ]) {
+    expect(() => changeSpoolEntries(() => records)).toThrow();
+  }
+  const legacy = { ...spool, identifiers: ['abc123'] };
+  expect(changeSpoolEntries(() => [legacy])).toEqual([legacy]);
+  expect(() => changeSpoolEntries(() => ({}), {})).toThrow(/invalid/);
 });
 
 test('colour randomness is independently seeded and stable through geometry edits', () => {

@@ -1,7 +1,6 @@
 import { gunzipSync, strFromU8 } from 'fflate';
 
-const hex = /^#[0-9a-f]{6}$/i,
-  storageKey = 'puragami.own-filaments.v1';
+const hex = /^#[0-9a-f]{6}$/i;
 export const FILAMENT_THEMES = [
   ['Current palette', null],
   ['Warm reef', ['#f2ddbd', '#da9476', '#cd6749', '#ae4249', '#74334a']],
@@ -108,15 +107,26 @@ export function personalSpool(input, id) {
   };
 }
 
-export function loadOwnSpools(storage = globalThis.localStorage) {
-  const entries = JSON.parse(storage.getItem(storageKey) ?? '[]');
+function readSpoolEntries(entries) {
   if (!Array.isArray(entries) || entries.length > 1000)
     throw Error('The saved spool list is invalid.');
-  return entries.map((row) =>
-    personalSpool({ ...row, color: row?.colors?.[0], code: row?.identifiers?.[0] }, row?.id),
-  );
+  const ids = new Set();
+  return entries.map((row) => {
+    if (!row?.id || ids.has(row.id)) throw Error('Missing or duplicate saved spool ID.');
+    ids.add(row.id);
+    return personalSpool({ ...row, color: row.colors?.[0], code: row.identifiers?.[0] }, row.id);
+  });
 }
-export function saveOwnSpools(records, storage = globalThis.localStorage) {
-  if (records.length > 1000) throw Error('The local spool list is limited to 1000 entries.');
-  storage.setItem(storageKey, JSON.stringify(records));
+export function changeSpoolEntries(current, change) {
+  let entries;
+  try {
+    entries = readSpoolEntries(current());
+  } catch (error) {
+    if (!change?.reset) throw error;
+    entries = [];
+  }
+  if (change?.add) entries.push(change.add);
+  if (change?.remove) entries = entries.filter((row) => row.id !== change.remove);
+  if (entries.length > 1000) throw Error('The local spool list is limited to 1000 entries.');
+  return entries;
 }

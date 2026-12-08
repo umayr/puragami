@@ -1,4 +1,4 @@
-import { useDrawerFocus, useExportFocus } from './editor/focus.js';
+import { useDrawerFocus } from './editor/focus.js';
 import { useProjectImport } from './project/useProjectImport.js';
 import styles from './editor/Editor.module.css';
 import EditorHeader from './editor/EditorHeader.jsx';
@@ -47,6 +47,8 @@ export default function App({ initialProject = null, linkError = null }) {
     busy,
     error,
     retry,
+    exportError,
+    clearExportError,
     job,
     canExport,
     exportPart,
@@ -81,7 +83,6 @@ export default function App({ initialProject = null, linkError = null }) {
   const [mobile, setMobile] = useState(false);
   const viewportRef = useRef(null),
     fileRef = useRef(null),
-    closeRef = useRef(null),
     exportRef = useRef(null);
   const inspectRef = useRef(null);
   const dismissSelection = useCallback(() => {
@@ -110,7 +111,6 @@ export default function App({ initialProject = null, linkError = null }) {
     exportRef.current?.focus();
   }, []);
   useDrawerFocus(mobile, drawerRef, closeControls, closeOnDesktop);
-  useExportFocus(dialog, closeRef, closeDialog);
   const { importFile, importStencil, importError, setImportError, discardPendingImport } =
     useProjectImport({ replace, update, onImported: () => setSelectedId(null) });
   const selected = panel?.tiles?.find((tile) => tile.id === selectedId) || null;
@@ -203,6 +203,14 @@ export default function App({ initialProject = null, linkError = null }) {
         clearError={clearError}
         retry={retry}
       />
+      {!dialog && exportError && (
+        <div role="alert">
+          {exportError}{' '}
+          <button type="button" onClick={clearExportError}>
+            Dismiss export error
+          </button>
+        </div>
+      )}
       <main className={styles.workspace}>
         <aside
           id="design-sidebar"
@@ -306,7 +314,6 @@ export default function App({ initialProject = null, linkError = null }) {
       {dialog && (
         <ExportDialog
           closeDialog={closeDialog}
-          closeRef={closeRef}
           size={size}
           printer={printer}
           canExport={canExport}
@@ -316,7 +323,7 @@ export default function App({ initialProject = null, linkError = null }) {
           project={project}
           panel={panel}
           exportPlates={exportPlates}
-          error={error}
+          error={exportError || error}
           cancelExport={cancelExport}
         />
       )}

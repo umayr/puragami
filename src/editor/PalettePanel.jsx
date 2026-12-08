@@ -1,5 +1,6 @@
 import styles from './Editor.module.css';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, useState } from 'react';
+import OptionalFeature from '../components/OptionalFeature.jsx';
 import { Section, Select } from '../components/Controls.jsx';
 import { createDefaultProject, PALETTES, reassignColours } from '../engine/project.js';
 const FilamentPicker = lazy(() => import('../components/FilamentPicker.jsx'));
@@ -120,9 +121,9 @@ export default function PalettePanel({ project, controls, actions }) {
         {showFilaments ? 'Hide filament palette' : 'Match filament colours'}
       </button>
       {showFilaments && (
-        <Suspense fallback={<p>Loading filament controls…</p>}>
+        <OptionalFeature name="Filament picker" fallback={<p>Loading filament controls…</p>}>
           <FilamentPicker palette={project.palette} onApply={changeColours} />
-        </Suspense>
+        </OptionalFeature>
       )}
     </Section>
   );

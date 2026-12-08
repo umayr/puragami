@@ -11,7 +11,8 @@ import {
   Scan,
   X,
 } from 'lucide-react';
-import { lazy, Suspense } from 'react';
+import { lazy } from 'react';
+import OptionalFeature from '../components/OptionalFeature.jsx';
 import { formatMeasure as fmt } from './design.js';
 const Viewport = lazy(() => import('../Viewport.jsx'));
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -48,7 +49,8 @@ export default function PreviewStage({
   return (
     <div className={featureStyles.stageColumn} inert={mobile ? true : undefined}>
       <div className={`${featureStyles.canvas} ${maximized ? featureStyles.canvasMaximized : ''}`}>
-        <Suspense
+        <OptionalFeature
+          name="3D preview"
           fallback={<div className={featureStyles.graphicsFallback}>Loading the 3D renderer…</div>}
         >
           <Viewport
@@ -62,7 +64,7 @@ export default function PreviewStage({
             cameraMode={cameraMode}
             fitToken={fitToken}
           />
-        </Suspense>
+        </OptionalFeature>
         {panel && size.count === 0 && !busy && (
           <p className={featureStyles.emptyPreview} role="status">
             No tiles match this silhouette. Load a stencil, invert it, or choose a different

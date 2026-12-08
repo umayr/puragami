@@ -77,7 +77,13 @@ test('unreadable spool library stays intact until confirmed reset', async ({ pag
   page.once('dialog', (dialog) => dialog.accept());
   await reset.click();
   await expect(page.getByRole('button', { name: 'Save spool locally' })).toBeEnabled();
-  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe('[]');
+  // The original remains available as a backup; reopening reads the committed empty IDB library.
+  await page.getByRole('button', { name: 'Hide filament palette' }).click();
+  await page.getByRole('button', { name: 'Match filament colours' }).click();
+  await page.getByLabel('Filament source').selectOption('own');
+  await page.getByText('Manage my spools (0)').click();
+  await expect(page.getByRole('button', { name: 'Save spool locally' })).toBeEnabled();
+  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(raw);
 });
 
 test('unsupported autosave is preserved until explicit recovery', async ({ page }) => {
@@ -143,6 +149,7 @@ test('a stale tab keeps its draft without replacing a newer autosave', async ({
     stale.getByRole('button', { name: 'Save', exact: true }).click(),
   );
   expect(JSON.parse(draft.bytes.toString()).title).toBe('Second tab draft');
+  stale.once('dialog', (dialog) => dialog.accept());
   await stale.reload();
   await openSection(stale, 'Project settings');
   await expect(stale.getByLabel('Project title')).toHaveValue('First tab version');

@@ -177,7 +177,7 @@ export default function PlateExport({ project, panel, ready, onExport }) {
           <p>
             {group === 'color'
               ? 'By colour defaults to filament 1. Swap the corresponding spool between plates, or pick a configured slot.'
-              : 'Assign each used colour to a distinct configured slot before exporting.'}
+              : 'Colours on the same plate need different slots. Separate plates can reuse a slot.'}
           </p>
           {used.map((index) => (
             <label key={index}>

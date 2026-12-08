@@ -77,7 +77,10 @@ export function useProject(initialProject = null) {
     )
       return;
     let active = true;
-    const timer = setTimeout(() => {
+    let started = false;
+    const save = () => {
+      if (started) return;
+      started = true;
       setSaveState('Saving');
       // Opening a database may finish out of order. Serialize complete writes and
       // check revision again before creating the transaction, not just its label.
@@ -110,12 +113,28 @@ export function useProject(initialProject = null) {
             });
           } else setSaveState('Local save unavailable');
         });
-    }, 450);
+    };
+    const timer = setTimeout(save, 450);
+    const flushHidden = () => {
+      if (document.hidden) save();
+    };
+    document.addEventListener('visibilitychange', flushHidden);
+    flushHidden();
     return () => {
+      document.removeEventListener('visibilitychange', flushHidden);
       clearTimeout(timer);
       active = false;
     };
   }, [project, hydrated, autosaveBlocked, initialProject]);
+  useEffect(() => {
+    if (initialProject || !dirty.current || savedProject === project) return;
+    const warn = (event) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [initialProject, project, savedProject]);
   const recordHistory = useCallback((next) => {
     history.current = next;
     setAvailability({ canUndo: next.past.length > 0, canRedo: next.future.length > 0 });

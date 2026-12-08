@@ -1,4 +1,4 @@
-async function database() {
+export async function database() {
   return new Promise((resolve, reject) => {
     if (!globalThis.indexedDB) return reject(Error('Local storage is unavailable'));
     const request = indexedDB.open('relief-studio', 1);

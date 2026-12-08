@@ -14,7 +14,8 @@ npm run dev
 Open <http://127.0.0.1:5173/>. **Showcase** has sixteen original designs; each image opens its editable recipe. Look under **Project settings** to rename your design or use **Save** to download its JSON.
 
 - **Design:** Combine regular, circular or irregular footprints with a relief shape and panel pattern. Use a local image as a silhouette or height map, and use seeded variation to change individual parts without changing their IDs. Assembly gap is separate from printer plate spacing.
-- **Colour:** Assign colours by pattern or position, add seeded scatter or clusters, or match an approximate swatch from the offline filament catalog or **My spools**. Geometry edits do not silently reassign the palette.
+- **Local saves:** Wait for **Saved locally** before closing the editor. Hiding the tab starts a pending save; the browser may warn if you leave before it finishes. Use **Save** for a downloadable backup.
+- **Colour:** Assign colours by pattern or position, add seeded scatter or clusters, or match an approximate swatch from the offline filament catalog or **My spools**. Geometry edits do not silently reassign the palette. **My spools** stores edits in IndexedDB so two tabs can add or remove spools without replacing each other’s lists.
 - **Share:** An editable snapshot lives in a URL fragment. Opening one will not overwrite local autosave. Links carry the project title, settings, colours and any derived tile masks or height grids. They carry no source images, uploaded slicer templates, or personal spool names. Anyone with a URL can read its snapshot; it is not encrypted.
 
 ## Printing

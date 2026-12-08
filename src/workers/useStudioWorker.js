@@ -5,6 +5,7 @@ export function useStudioWorker(project) {
   const [panel, setPanel] = useState(null),
     [busy, setBusy] = useState(true),
     [error, setError] = useState(null),
+    [exportError, setExportError] = useState(null),
     [job, setJob] = useState(null),
     [epoch, setEpoch] = useState(0),
     [readyKey, setReadyKey] = useState(null);
@@ -41,11 +42,13 @@ export function useStudioWorker(project) {
         }
         if (data.type === 'error') {
           if (data.revision !== undefined && data.revision !== revision.current) return;
-          setError(data.message);
           if (data.id) {
+            if (data.id !== exportJob.current?.id) return;
+            setExportError(data.message);
             exportJob.current = null;
             setJob(null);
           } else {
+            setError(data.message);
             setBusy(false);
             setReadyKey(null);
           }
@@ -102,7 +105,7 @@ export function useStudioWorker(project) {
     (kind, row, column, options) => {
       if (exportJob.current || !worker.current || readyKey !== geometryKey || busy || error) return;
       const id = `job-${++jobSequence.current}`,
-        snapshot = structuredClone(latest.current),
+        snapshot = latest.current,
         label =
           kind === 'plates'
             ? 'Packing printer plates'
@@ -111,7 +114,7 @@ export function useStudioWorker(project) {
               : 'Preparing selected part';
       exportJob.current = { id, label };
       setJob({ label, progress: 0 });
-      setError(null);
+      setExportError(null);
       worker.current.postMessage({
         type: 'export',
         kind,
@@ -137,6 +140,8 @@ export function useStudioWorker(project) {
     panel,
     busy,
     error,
+    exportError,
+    clearExportError: () => setExportError(null),
     canExport: readyKey === geometryKey && !busy && !error,
     retry: () => {
       exportJob.current = null;

@@ -4,22 +4,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   FILAMENT_THEMES,
   loadFilamentCatalog,
-  loadOwnSpools,
   personalSpool,
-  saveOwnSpools,
   suggestFilaments,
 } from '../engine/filaments.js';
+import { storedSpools } from '../project/spoolStorage.js';
 import { Select } from './Controls.jsx';
 
 const NO_RECORDS = [];
-function readPersonalSpools() {
-  try {
-    return { entries: loadOwnSpools(), error: '' };
-  } catch (error) {
-    return { entries: [], error: error.message };
-  }
-}
-
 const EMPTY = { make: '', name: '', material: 'PLA', finish: '', color: '#ba705a', code: '' };
 const options = (all, values) => [
   ['', all],
@@ -27,12 +18,11 @@ const options = (all, values) => [
 ];
 const label = (spool) => `${spool.make} · ${spool.name}`;
 export default function FilamentPicker({ palette, onApply }) {
-  const [savedSpools] = useState(readPersonalSpools);
   const [catalog, setCatalog] = useState(null),
-    [own, setOwn] = useState(savedSpools.entries),
+    [own, setOwn] = useState(null),
     [loadError, setLoadError] = useState(''),
-    [localError, setLocalError] = useState(savedSpools.error),
-    [blocked, setBlocked] = useState(Boolean(savedSpools.error));
+    [localError, setLocalError] = useState(''),
+    [blocked, setBlocked] = useState(false);
   const [source, setSource] = useState('catalog'),
     [make, setMake] = useState(''),
     [material, setMaterial] = useState(''),
@@ -40,9 +30,20 @@ export default function FilamentPicker({ palette, onApply }) {
     [theme, setTheme] = useState('Current palette'),
     [query, setQuery] = useState(''),
     [draft, setDraft] = useState(EMPTY);
-  const [matches, setMatches] = useState(null);
+  const [suggestion, setSuggestion] = useState(null);
   useEffect(() => {
     let alive = true;
+    storedSpools()
+      .then((entries) => {
+        if (alive) setOwn(entries);
+      })
+      .catch((error) => {
+        if (alive) {
+          setOwn([]);
+          setBlocked(true);
+          setLocalError(error.message);
+        }
+      });
     loadFilamentCatalog()
       .then((data) => {
         if (alive) setCatalog(data);
@@ -54,7 +55,7 @@ export default function FilamentPicker({ palette, onApply }) {
       alive = false;
     };
   }, []);
-  const records = source === 'own' ? own : (catalog?.records ?? NO_RECORDS);
+  const records = source === 'own' ? (own ?? NO_RECORDS) : (catalog?.records ?? NO_RECORDS);
   const brands = useMemo(
     () =>
       options(
@@ -99,37 +100,34 @@ export default function FilamentPicker({ palette, onApply }) {
       (id?.startsWith('own:') ? own : catalog?.records)?.find((s) => s.id === id),
     ) ?? [];
   const target = FILAMENT_THEMES.find(([id]) => id === theme)[1] ?? palette.colors;
-  const persist = (entries) => {
-    if (blocked) return false;
+  const matches =
+    suggestion?.filtered === filtered && suggestion.target === target ? suggestion.matches : null;
+  const persist = async (change) => {
+    if (blocked && !change.reset) return false;
     try {
-      saveOwnSpools(entries);
+      const entries = await storedSpools(change);
       setOwn(entries);
+      setBlocked(false);
       setLocalError('');
-      setMatches(null);
       return true;
     } catch (error) {
       setLocalError(error.message);
       return false;
     }
   };
-  const add = (e) => {
+  const add = async (e) => {
     e.preventDefault();
     try {
-      if (persist([...own, personalSpool(draft)])) setDraft(EMPTY);
+      if (await persist({ add: personalSpool(draft) })) setDraft(EMPTY);
     } catch (error) {
       setLocalError(error.message);
     }
-  };
-  const setFilter = (setter, value) => {
-    setter(value);
-    setMatches(null);
   };
   const changeSource = (value) => {
     setSource(value);
     setMake('');
     setMaterial('');
     setFinish('');
-    setMatches(null);
   };
   return (
     <div className={filamentStyles.filamentPicker} aria-label="Filament palette">
@@ -160,7 +158,6 @@ export default function FilamentPicker({ palette, onApply }) {
           setMake(v);
           setMaterial('');
           setFinish('');
-          setMatches(null);
         }}
       />
       <Select
@@ -170,20 +167,14 @@ export default function FilamentPicker({ palette, onApply }) {
         onChange={(v) => {
           setMaterial(v);
           setFinish('');
-          setMatches(null);
         }}
       />
-      <Select
-        label="Finish"
-        value={finish}
-        options={finishes}
-        onChange={(v) => setFilter(setFinish, v)}
-      />
+      <Select label="Finish" value={finish} options={finishes} onChange={setFinish} />
       <label className={styles.projectNameField}>
         Search filaments
         <input
           value={query}
-          onChange={(e) => setFilter(setQuery, e.target.value)}
+          onChange={(e) => setQuery(e.target.value)}
           placeholder="Name or product code"
         />
       </label>
@@ -191,14 +182,16 @@ export default function FilamentPicker({ palette, onApply }) {
         label="Palette target"
         value={theme}
         options={FILAMENT_THEMES.map(([id]) => [id, id])}
-        onChange={(v) => setFilter(setTheme, v)}
+        onChange={setTheme}
       />
       <div className={filamentStyles.filamentActions}>
         <button
           type="button"
           className={styles.secondaryAction}
           disabled={!filtered.length}
-          onClick={() => setMatches(suggestFilaments(filtered, target))}
+          onClick={() =>
+            setSuggestion({ filtered, target, matches: suggestFilaments(filtered, target) })
+          }
         >
           Suggest palette
         </button>
@@ -264,7 +257,7 @@ export default function FilamentPicker({ palette, onApply }) {
           )}
         </ul>
       )}
-      {source === 'own' && (
+      {source === 'own' && own && (
         <details className={filamentStyles.ownSpools}>
           <summary>Manage my spools ({own.length})</summary>
           <form onSubmit={add}>
@@ -309,7 +302,7 @@ export default function FilamentPicker({ palette, onApply }) {
                   type="button"
                   className={styles.textButton}
                   aria-label={`Remove ${label(spool)}`}
-                  onClick={() => persist(own.filter((s) => s.id !== spool.id))}
+                  onClick={() => persist({ remove: spool.id })}
                 >
                   Remove
                 </button>
@@ -328,13 +321,7 @@ export default function FilamentPicker({ palette, onApply }) {
                     )
                   )
                     return;
-                  try {
-                    saveOwnSpools([]);
-                    setBlocked(false);
-                    setLocalError('');
-                  } catch (error) {
-                    setLocalError(error.message);
-                  }
+                  void persist({ reset: true });
                 }}
               >
                 Reset saved spool list
