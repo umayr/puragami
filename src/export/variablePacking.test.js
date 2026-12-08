@@ -38,9 +38,12 @@ const check = (plates, parts, print, reserve) => {
   }
 };
 
-test('variable-size Coral Shoal packs better than the 21-plate shelf baseline', () => {
+test('variable-size Coral Shoal packs better than the 21-plate shelf baseline', async () => {
   const { project: p } = PRESETS.find((p) => p.id === 'coral-shoal');
-  const parts = generatePanel(p).tiles.map((t) => ({ ...t, paletteIndex: colorIndex(p, t) }));
+  const parts = (await generatePanel(p)).tiles.map((t) => ({
+    ...t,
+    paletteIndex: colorIndex(p, t),
+  }));
   const packed = packPlates(p.print, parts, { group: 'mixed' });
   expect(packed.length).toBeLessThan(21);
   check(packed, parts, p.print, 0);

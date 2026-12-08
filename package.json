@@ -15,6 +15,7 @@
     "test:coverage": "vp test run --coverage",
     "test:e2e": "playwright test",
     "test:all": "npm run check && npm run test:e2e",
+    "verify:slicers": "python3 scripts/verify-slicers.py",
     "verify:release": "node scripts/verify-release.mjs",
     "format": "vp fmt .",
     "format:check": "vp fmt --check .",

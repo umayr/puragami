@@ -9,7 +9,7 @@ import {
   validateProject,
 } from '../engine/project.js';
 import { activeCells, includesCell } from '../engine/layout.js';
-import { generateTile, tilePlacement, validateMesh } from '../engine/geometry.js';
+import { generateTile, measureTile, tilePlacement, validateMesh } from '../engine/geometry.js';
 import { engraveBack } from './engraving.js';
 import { encodePlate } from './plates.js';
 import { packPlates, validateFilaments } from './packing.js';
@@ -83,15 +83,11 @@ export function assemblySVG(project, tiles, { rear = false } = {}) {
     .join('')}</svg>`;
 }
 const limit = 128 * 1024 * 1024;
-function checkAbort(signal) {
-  if (signal?.aborted) throw new DOMException('Export cancelled', 'AbortError');
-}
 const yieldOnce = () => new Promise((resolve) => setTimeout(resolve, 0));
 export async function buildPackage(
   project,
   {
     onProgress = () => {},
-    signal,
     packed = false,
     format = 'portable',
     group = 'color',
@@ -116,20 +112,21 @@ export async function buildPackage(
   const printProject = template ? { ...p, print } : p;
   const grouping = { group, heightBand, reserve };
   if (!count) throw Error('No tiles match the current silhouette.');
-  const sample = generateTile(p, 0, 0, true);
-  const bodyTriangles = sample.positions.length / 9;
-  const possibleMark =
-    !sample.perforated &&
-    print.engrave &&
-    (w >= 20 || p.layout.footprint === 'organic') &&
-    print.nozzle <= 0.6 &&
-    (p.shape.paramVariation > 0 || p.shape.baseThickness >= 1.35);
-  const upperTriangleLimit = bodyTriangles + (possibleMark ? 570 : 0);
-  if (plateIndex === undefined && count * (84 + 50 * upperTriangleLimit + 5600) > limit)
-    throw Error(
-      'This design exceeds the export memory budget. Reduce the number of tiles or turn off engraving.',
-    );
-  checkAbort(signal);
+  if (plateIndex === undefined) {
+    const sample = generateTile(p, 0, 0, true);
+    const bodyTriangles = sample.positions.length / 9;
+    const possibleMark =
+      !sample.perforated &&
+      print.engrave &&
+      (w >= 20 || p.layout.footprint === 'organic') &&
+      print.nozzle <= 0.6 &&
+      (p.shape.paramVariation > 0 || p.shape.baseThickness >= 1.35);
+    const upperTriangleLimit = bodyTriangles + (possibleMark ? 570 : 0);
+    if (count * (84 + 50 * upperTriangleLimit + 5600) > limit)
+      throw Error(
+        'This design exceeds the export memory budget. Reduce the number of tiles or turn off engraving.',
+      );
+  }
   onProgress(0);
   const files = {},
     parts = [],
@@ -152,11 +149,10 @@ export async function buildPackage(
   // Non-packed exports stream each part to its ZIP entry. Packed exports group
   // only metadata at first and hold meshes for just one build plate at a time.
   for (let i = 0; i < count; i++) {
-    checkAbort(signal);
     const cell = cells[i],
       row = Math.floor(cell / columns),
       column = cell % columns;
-    const tile = packed ? generateTile(p, row, column, true) : forPrinting(p, row, column),
+    const tile = packed ? measureTile(p, row, column) : forPrinting(p, row, column),
       part = metadata(tile);
     if (!packed) {
       part.filename = `parts/${tile.id}-colour${part.paletteIndex + 1}.stl`;
@@ -179,7 +175,6 @@ export async function buildPackage(
       const meshes = new Map();
       let triangles = 0;
       for (const entry of plate.parts) {
-        checkAbort(signal);
         const part = byId.get(entry.id),
           tile = forPrinting(printProject, part.row, part.column);
         triangles += tile.positions.length / 9;
@@ -195,7 +190,6 @@ export async function buildPackage(
         if (template) part.filamentSlot = slots[part.paletteIndex];
         if (onPart()) await yieldOnce();
       }
-      checkAbort(signal);
       const output = encodePlate(plate, meshes, `${p.title} — plate ${plate.index}`, {
         template,
         slots,
@@ -241,7 +235,6 @@ export async function buildPackage(
       await yieldOnce();
     }
   }
-  checkAbort(signal);
   const printer =
     template?.printer ?? PRINTERS.find((item) => item.id === p.print.preset)?.name ?? 'Custom';
   const unmarked = parts.filter((part) => !part.mark.marked).length;
@@ -265,10 +258,8 @@ export async function buildPackage(
   );
   onProgress(0.95);
   await yieldOnce();
-  checkAbort(signal);
   const output = zipSync(files, { level: 1 });
   if (output.byteLength > limit) throw Error('Package exceeds 128 MiB.');
-  checkAbort(signal);
   onProgress(1);
   return output;
 }

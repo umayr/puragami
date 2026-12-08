@@ -9,7 +9,7 @@ import {
   colorIndex,
   reassignColours,
 } from './project.js';
-import { fieldValue, generateTile, validateMesh } from './geometry.js';
+import { fieldValue, generateTile, measureTile, validateMesh } from './geometry.js';
 import { assemblySVG, buildPackage, tileSTL } from '../export/fabrication.js';
 
 const project = () => createDefaultProject();
@@ -88,14 +88,19 @@ describe('project and geometry engine', () => {
     expect(svg).not.toContain('<script');
   });
 
-  it('cancels an export before progress or packaging begins', async () => {
-    const controller = new AbortController();
-    controller.abort();
-    const progress = [];
-    await expect(
-      buildPackage(project(), { signal: controller.signal, onProgress: (x) => progress.push(x) }),
-    ).rejects.toMatchObject({ name: 'AbortError' });
-    expect(progress).toEqual([]);
+  it('packs using the same bounds and height as printable meshes', () => {
+    for (const footprint of ['organic', 'triangle', 'hex', 'circle'])
+      for (const family of ['surface', 'flared', 'sponge', 'peak']) {
+        const p = project();
+        Object.assign(p.layout, { rows: 3, columns: 4, footprint });
+        Object.assign(p.shape, { family, paramVariation: 0.8 });
+        for (const [r, c] of [
+          [0, 0],
+          [1, 2],
+          [2, 3],
+        ])
+          expect(generateTile(p, r, c)).toMatchObject(measureTile(p, r, c));
+      }
   });
 
   it('rejects broken edges, inverted winding and non-finite meshes', () => {

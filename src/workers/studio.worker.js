@@ -1,41 +1,19 @@
-import { validateProject } from '../engine/project.js';
-import { generateTile, panelPlan, placeTile } from '../engine/geometry.js';
+import { generatePanel } from '../engine/geometry.js';
 let latestRevision = 0;
 const yieldTask = () =>
   globalThis.scheduler?.yield
     ? globalThis.scheduler.yield()
     : new Promise((resolve) => setTimeout(resolve, 0));
 async function generate(project, revision, geometryKey) {
-  const p = validateProject(project),
-    { cells, first, detail, ...bounds } = panelPlan(p, true),
-    stride = first.positions.length,
-    columns = p.layout.columns;
-  const positions = new Float32Array(cells.length * stride),
-    tiles = [];
-  const batch = Math.max(8, Math.min(64, Math.floor((24000 / stride) * 3)));
-  for (const [i, cell] of cells.entries()) {
-    if (revision !== latestRevision) return;
-    const row = Math.floor(cell / columns),
-      column = cell % columns;
-    tiles.push(
-      placeTile(
-        i === 0 ? first : generateTile(p, row, column, true, detail),
-        positions,
-        i * stride,
-      ),
-    );
-    if ((i + 1) % batch === 0) await yieldTask();
-  }
-  if (revision === latestRevision)
-    self.postMessage(
-      {
-        type: 'panel',
-        revision,
-        geometryKey,
-        panel: { ...bounds, simplified: detail !== undefined, positions, tiles },
-      },
-      [positions.buffer],
-    );
+  const panel = await generatePanel(project, {
+    preview: true,
+    checkpoint: async () => {
+      await yieldTask();
+      return revision === latestRevision;
+    },
+  });
+  if (panel && revision === latestRevision)
+    self.postMessage({ type: 'panel', revision, geometryKey, panel }, [panel.positions.buffer]);
 }
 self.onmessage = async ({ data }) => {
   try {

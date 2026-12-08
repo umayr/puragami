@@ -143,6 +143,51 @@ export function tilePlacement(project, row, column) {
     ],
   };
 }
+function surfaceSampler(p, s, { x, y, transform }) {
+  const span = gridMetrics(p.layout);
+  return (u, v) =>
+    s.minHeight +
+    (s.maxHeight - s.minHeight) *
+      fieldValue(
+        p,
+        0.5 + (x + transform[0] * u + transform[4] * v) / span.width,
+        0.5 + (y + transform[1] * u + transform[5] * v) / span.height,
+      );
+}
+function surfaceHeight(s, fullRing, sample) {
+  const steps = surfaceSteps(s.detail),
+    edge = surfacePerimeter(fullRing, steps),
+    layers = steps / 2;
+  let height = sample(0, 0);
+  for (let layer = 1; layer <= layers; layer++)
+    for (const [u, v] of edge)
+      height = Math.max(height, sample((u * layer) / layers, (v * layer) / layers));
+
+  return height;
+}
+function variationAt(p, row, column) {
+  const { rows, columns } = p.layout;
+  const sample = fieldValue(p, (column + 0.5) / columns, 1 - (row + 0.5) / rows);
+  return { sample, ...tileVariation(p.shape, row, column, sample) };
+}
+const tileId = (row, column) =>
+  `R${String(row + 1).padStart(2, '0')}-C${String(column + 1).padStart(2, '0')}`;
+export function measureTile(p, row, column) {
+  const pose = tilePlacement(p, row, column);
+  const { shape: s, value } = variationAt(p, row, column);
+  const height =
+    s.family === 'surface'
+      ? surfaceHeight(s, pose.ring, surfaceSampler(p, s, pose))
+      : s.minHeight + (s.maxHeight - s.minHeight) * value;
+  return {
+    id: tileId(row, column),
+    row,
+    column,
+    height,
+    transform: pose.transform,
+    dimensions: [pose.w, pose.h, height],
+  };
+}
 export function generateTile(project, row, column, trusted = false, previewDetail) {
   const p = trusted ? project : validateProject(project),
     { rows, columns } = p.layout,
@@ -156,8 +201,7 @@ export function generateTile(project, row, column, trusted = false, previewDetai
     column >= columns
   )
     throw Error('Tile index out of range');
-  const sample = fieldValue(p, (column + 0.5) / columns, 1 - (row + 0.5) / rows);
-  const { shape: s, value, rotationDelta } = tileVariation(p.shape, row, column, sample);
+  const { shape: s, value, sample, rotationDelta } = variationAt(p, row, column);
   const {
     x,
     y,
@@ -271,15 +315,7 @@ export function generateTile(project, row, column, trusted = false, previewDetai
     });
     handled = true;
   } else if (s.family === 'surface') {
-    const span = gridMetrics(p.layout);
-    const sample = (u, v) =>
-      s.minHeight +
-      (s.maxHeight - s.minHeight) *
-        fieldValue(
-          p,
-          0.5 + (x + transform[0] * u + transform[4] * v) / span.width,
-          0.5 + (y + transform[1] * u + transform[5] * v) / span.height,
-        );
+    const sample = surfaceSampler(p, s, { x, y, transform });
     height = s.minHeight;
     surface({
       ring,
@@ -296,13 +332,7 @@ export function generateTile(project, row, column, trusted = false, previewDetai
     });
     // Plate grouping/limits use the print height even with a lighter preview.
     if (previewDetail !== undefined) {
-      const steps = surfaceSteps(s.detail),
-        edge = surfacePerimeter(fullRing, steps),
-        layers = steps / 2;
-      height = sample(0, 0);
-      for (let layer = 1; layer <= layers; layer++)
-        for (const [u, v] of edge)
-          height = Math.max(height, sample((u * layer) / layers, (v * layer) / layers));
+      height = surfaceHeight(s, fullRing, sample);
     }
     handled = true;
   } else if (simple) handled = false;
@@ -421,7 +451,7 @@ export function generateTile(project, row, column, trusted = false, previewDetai
     positions[i * 3 + 2] = vertices[at + 2];
   }
   return {
-    id: `R${String(row + 1).padStart(2, '0')}-C${String(column + 1).padStart(2, '0')}`,
+    id: tileId(row, column),
     row,
     column,
     height,
@@ -544,22 +574,28 @@ export function panelPlan(project, preview = false) {
   }
   return { cells, first, detail, width, height, depth: shape.maxHeight, count: cells.length };
 }
-export function generatePanel(project) {
+export async function generatePanel(project, { preview = false, checkpoint } = {}) {
   const p = validateProject(project),
-    { cells, first, ...panel } = panelPlan(p),
-    stride = first.positions.length,
+    { cells, first, detail, ...bounds } = panelPlan(p, preview);
+  const stride = first.positions.length,
+    positions = new Float32Array(cells.length * stride),
     tiles = [];
-  const positions = new Float32Array(cells.length * stride),
-    columns = p.layout.columns;
-  for (const [i, cell] of cells.entries())
-    tiles.push(
-      placeTile(
-        i === 0 ? first : generateTile(p, Math.floor(cell / columns), cell % columns, true),
-        positions,
-        i * stride,
-      ),
-    );
-  return { ...panel, positions, tiles };
+  const batch = Math.max(8, Math.min(64, Math.floor(72000 / stride)));
+  for (const [i, cell] of cells.entries()) {
+    const tile =
+      i === 0
+        ? first
+        : generateTile(
+            p,
+            Math.floor(cell / p.layout.columns),
+            cell % p.layout.columns,
+            true,
+            detail,
+          );
+    tiles.push(placeTile(tile, positions, i * stride));
+    if (checkpoint && (i + 1) % batch === 0 && !(await checkpoint())) return null;
+  }
+  return { ...bounds, simplified: detail !== undefined, positions, tiles };
 }
 export function printWarnings(project, tile) {
   const { layout, shape, print } = project,

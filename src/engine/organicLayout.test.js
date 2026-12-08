@@ -134,13 +134,13 @@ test('dense flared previews keep the printable cup cavity under the triangle bud
   expect(Math.max(...centerDepths)).toBeLessThan(low.height);
 });
 
-test('circles use staggered centers and dense detailed previews remain bounded', () => {
+test('circles use staggered centers and dense detailed previews remain bounded', async () => {
   const p = createDefaultProject();
   Object.assign(p.layout, { footprint: 'circle', rows: 5, columns: 6, tileSize: 30, gap: 2 });
   const a = tilePlacement(p, 0, 0),
     b = tilePlacement(p, 1, 0);
   expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeCloseTo(32);
-  expect(generatePanel(p).tiles).toHaveLength(30);
+  expect((await generatePanel(p)).tiles).toHaveLength(30);
   Object.assign(p.layout, { rows: 100, columns: 100 });
   Object.assign(p.shape, { family: 'surface', base: 'step', detail: 3 });
   const plan = panelPlan(p, true),

@@ -59,6 +59,27 @@ test('local editor waits for the saved project before exposing edit controls', a
   await expect(page.getByLabel('Project title')).toHaveValue('Previously saved design');
 });
 
+test('unreadable spool library stays intact until confirmed reset', async ({ page }) => {
+  const key = 'puragami.own-filaments.v1',
+    raw = '[{"name":"unreadable entry"}]';
+  await page.evaluate(([key, raw]) => localStorage.setItem(key, raw), [key, raw]);
+  await page.getByRole('button', { name: 'Match filament colours' }).click();
+  await page.getByLabel('Filament source').selectOption('own');
+  await page.getByText('Manage my spools (0)').click();
+  await expect(page.getByRole('button', { name: 'Save spool locally' })).toBeDisabled();
+  await page.getByLabel('Spool make').fill('Maker');
+  await page.getByLabel('Spool colour name').fill('Blue');
+  await page.getByLabel('Spool colour name').press('Enter');
+  const reset = page.getByRole('button', { name: 'Reset saved spool list' });
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await reset.click();
+  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(raw);
+  page.once('dialog', (dialog) => dialog.accept());
+  await reset.click();
+  await expect(page.getByRole('button', { name: 'Save spool locally' })).toBeEnabled();
+  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe('[]');
+});
+
 test('unsupported autosave is preserved until explicit recovery', async ({ page }) => {
   await expect(page.getByText('Saved locally', { exact: true })).toBeVisible();
   await page.evaluate(async () => {

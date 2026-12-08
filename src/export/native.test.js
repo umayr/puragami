@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vite-plus/test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDefaultProject, reassignColours } from '../engine/project.js';
@@ -40,6 +41,18 @@ const project = () => {
 };
 
 describe('native project exports', () => {
+  it.each([
+    ['bambu', 'Bambu Lab A1 0.4 nozzle', 256, 8],
+    ['prusa', 'Original Prusa MK4 Input Shaper 0.4 nozzle', 250, 1],
+  ])('reads the sanitized %s slicer-saved profile', (vendor, printer, bedX, slots) => {
+    const bytes = readFileSync(
+      new URL(`../../test-fixtures/native/${vendor}.3mf`, import.meta.url),
+    );
+    const profile = readNativeTemplate(bytes, vendor);
+    expect(profile).toMatchObject({ printer, bed: { bedX }, nozzle: 0.4 });
+    expect(profile.slots).toHaveLength(slots);
+  });
+
   it('reads expected settings only and applies Bambu keep-outs and Prusa bed origin', () => {
     const b = readNativeTemplate(bambu(), 'bambu'),
       p = readNativeTemplate(prusa(), 'prusa');

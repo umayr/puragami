@@ -92,11 +92,11 @@ describe('Puragami V2 regressions', () => {
           }
   });
 
-  it('centres hex tiles and leaves a physical gap between staggered neighbours', () => {
+  it('centres hex tiles and leaves a physical gap between staggered neighbours', async () => {
     const p = doc();
     Object.assign(p.layout, { rows: 2, columns: 3, tileSize: 20, gap: 2, footprint: 'hex' });
     p.shape.rotation = 37;
-    const panel = generatePanel(p),
+    const panel = await generatePanel(p),
       [a, b] = panel.tiles,
       c = panel.tiles[3];
     expect(panel.width).toBeCloseTo(75);

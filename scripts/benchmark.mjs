@@ -1,6 +1,5 @@
 import { chromium } from '@playwright/test';
-import { readdir, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { unzipSync } from 'fflate';
+import { readdir, mkdir, writeFile } from 'node:fs/promises';
 import { createDefaultProject } from '../src/engine/project.js';
 const baseURL = process.argv[2] || 'http://127.0.0.1:4173';
 const workerAsset = (await readdir('dist/assets')).find((name) =>
@@ -99,32 +98,10 @@ try {
         });
       });
       worker.terminate();
-      window.__benchmarkZip = bytes;
       return { ms: performance.now() - start, byteLength: bytes.byteLength };
     },
     { project, url: `${baseURL}/assets/${workerAsset}` },
   );
-  await mkdir('/tmp/relief-validation', { recursive: true });
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.evaluate(() => {
-      const url = URL.createObjectURL(
-        new Blob([window.__benchmarkZip], { type: 'application/zip' }),
-      );
-      delete window.__benchmarkZip;
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'benchmark-parts.zip';
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }),
-  ]);
-  const zip = await readFile(await download.path()),
-    files = unzipSync(zip);
-  const firstPart = Object.keys(files).find((name) => name.endsWith('.stl'));
-  await writeFile('/tmp/relief-validation/browser-export.stl', files[firstPart]);
   const report = {
     environment: {
       browser: browser.version(),
@@ -134,11 +111,7 @@ try {
       engraving: project.print.engrave,
     },
     cases,
-    export2500: {
-      ms: exported.ms,
-      zipBytes: zip.byteLength,
-      stlParts: Object.keys(files).filter((n) => n.endsWith('.stl')).length,
-    },
+    export2500: exported,
     errors,
   };
   // Measure real UI updates separately from isolated worker round trips.
@@ -197,22 +170,7 @@ try {
     await frames();
     return window.__glMetrics.draws - before;
   });
-  await page.getByRole('button', { name: 'Tidal rhythm', exact: true }).click();
-  await page.getByText('Preview ready', { exact: true }).waitFor();
-  await page.locator('#design-sidebar').evaluate((element) => {
-    element.scrollTop = 0;
-  });
-  await page.getByText('Saved locally', { exact: true }).waitFor();
   await mkdir('test-results/benchmark', { recursive: true });
-  await page.screenshot({ path: 'test-results/benchmark/desktop.png', fullPage: true });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForFunction(
-    () => document.querySelector('#design-sidebar').getBoundingClientRect().right <= 0,
-  );
-  await page.evaluate(
-    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-  );
-  await page.screenshot({ path: 'test-results/benchmark/mobile.png', fullPage: true });
   await writeFile(
     'test-results/benchmark/performance.json',
     JSON.stringify(report, null, 2) + '\n',

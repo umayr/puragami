@@ -237,7 +237,7 @@ test('stencil renders, assembles and packs only kept cells with stable original 
   p.print.engrave = false;
   const ids = ['R01-C01', 'R01-C02', 'R02-C01', 'R02-C02', 'R03-C01', 'R03-C02'];
   expect(dimensions(p).count).toBe(6);
-  expect(generatePanel(p).tiles.map((t) => t.id)).toEqual(ids);
+  expect((await generatePanel(p)).tiles.map((t) => t.id)).toEqual(ids);
   expect(() => tileSTL(p, 0, 2)).toThrow(/outside/);
   const files = unzipSync(await buildPackage(p, { packed: true })),
     m = archived(files, 'manifest.json');
@@ -248,8 +248,8 @@ test('stencil renders, assembles and packs only kept cells with stable original 
     /data-part="R01-C02"[^>]*>[\s\S]*?<polygon points="15,-12\.99038 -15,-12\.99038 0,12\.99038"/,
   );
   p.layout.stencilInvert = true;
-  expect(generatePanel(p).tiles[0].id).toBe('R01-C03');
+  expect((await generatePanel(p)).tiles[0].id).toBe('R01-C03');
   p.layout.stencil = '1'.repeat(STENCIL_SIZE ** 2);
-  expect(generatePanel(p).positions.length).toBe(0);
+  expect((await generatePanel(p)).positions.length).toBe(0);
   await expect(buildPackage(p)).rejects.toThrow(/No tiles/);
 });

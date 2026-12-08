@@ -31,7 +31,8 @@ export default function FilamentPicker({ palette, onApply }) {
   const [catalog, setCatalog] = useState(null),
     [own, setOwn] = useState(savedSpools.entries),
     [loadError, setLoadError] = useState(''),
-    [localError, setLocalError] = useState(savedSpools.error);
+    [localError, setLocalError] = useState(savedSpools.error),
+    [blocked, setBlocked] = useState(Boolean(savedSpools.error));
   const [source, setSource] = useState('catalog'),
     [make, setMake] = useState(''),
     [material, setMaterial] = useState(''),
@@ -99,6 +100,7 @@ export default function FilamentPicker({ palette, onApply }) {
     ) ?? [];
   const target = FILAMENT_THEMES.find(([id]) => id === theme)[1] ?? palette.colors;
   const persist = (entries) => {
+    if (blocked) return false;
     try {
       saveOwnSpools(entries);
       setOwn(entries);
@@ -291,7 +293,7 @@ export default function FilamentPicker({ palette, onApply }) {
                 onChange={(e) => setDraft({ ...draft, color: e.target.value })}
               />
             </label>
-            <button type="submit" className={styles.secondaryAction}>
+            <button type="submit" disabled={blocked} className={styles.secondaryAction}>
               Save spool locally
             </button>
           </form>
@@ -314,6 +316,31 @@ export default function FilamentPicker({ palette, onApply }) {
               </li>
             ))}
           </ul>
+          {blocked && (
+            <>
+              <p>Your saved spool list could not be read. It has not been replaced.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    !window.confirm(
+                      'Permanently replace the unreadable spool list with an empty list?',
+                    )
+                  )
+                    return;
+                  try {
+                    saveOwnSpools([]);
+                    setBlocked(false);
+                    setLocalError('');
+                  } catch (error) {
+                    setLocalError(error.message);
+                  }
+                }}
+              >
+                Reset saved spool list
+              </button>
+            </>
+          )}
           {localError && <p role="alert">{localError}</p>}
         </details>
       )}
