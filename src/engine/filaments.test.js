@@ -1,8 +1,9 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vite-plus/test';
 import { gunzipSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import {
   colorLab,
+  loadFilamentCatalog,
   personalSpool,
   loadOwnSpools,
   saveOwnSpools,
@@ -12,9 +13,32 @@ import { colorIndex, createDefaultProject, validateProject } from './project.js'
 import { HEIGHT_MAP_SIZE, fieldValue } from './fields.js';
 import { decodeDesignHash, encodeDesignHash } from '../share.js';
 
-const catalog = JSON.parse(
-  gunzipSync(readFileSync(new URL('../../public/filaments/catalog.bin', import.meta.url))),
-);
+const bytes = readFileSync(new URL('../../public/filaments/catalog.bin', import.meta.url));
+const catalog = JSON.parse(gunzipSync(bytes));
+
+test('a failed filament catalog request can be retried under a Pages subpath', async () => {
+  const fetchCatalog = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(bytes));
+  vi.stubGlobal('document', { baseURI: 'https://example.test/puragami/' });
+  vi.stubGlobal('fetch', fetchCatalog);
+
+  try {
+    await expect(loadFilamentCatalog()).rejects.toThrow('could not be loaded');
+    const retry = loadFilamentCatalog();
+    expect(loadFilamentCatalog()).toBe(retry);
+    const { info, records } = await retry;
+    expect(fetchCatalog).toHaveBeenCalledTimes(2);
+    expect(fetchCatalog).toHaveBeenLastCalledWith(
+      new URL('https://example.test/puragami/filaments/catalog.bin'),
+    );
+    expect(records).toHaveLength(info.swatches);
+    expect(records[0]).toMatchObject({ id: catalog.entries[0][0], colors: catalog.entries[0][5] });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 test('bundled filament snapshot has consistent counts, valid swatches and unique stable identifiers', () => {
   expect(catalog.info.license).toBe('MIT');

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 import { generateTile, placeTile, validateMesh } from './geometry.js';
 import { fieldValue } from './fields.js';

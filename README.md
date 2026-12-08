@@ -4,7 +4,7 @@ Puragami is an MIT-licensed, browser-only editor for parametric, 3D-printable wa
 
 ## Get started
 
-Requires Node.js 22.12 or newer. The 3D preview needs a WebGL2-capable browser.
+Requires Node.js 22.18+ (22.x), 24.11+ (24.x), or 26+. CI uses Node 24. The 3D preview needs a WebGL2-capable browser.
 
 ```sh
 npm ci
@@ -28,11 +28,15 @@ Check real printer clearance, supports, brim and purge or wipe tower in the slic
 ## Develop and test
 
 ```sh
-npm run format    # Prettier, including CSS and Markdown
-npm run check     # format check, Oxlint, Stylelint, and focused Vitest tests
+npm run format         # vp fmt (Oxfmt)
+npm run test            # vp test (Vitest), without instrumentation
+npm run test:coverage   # V8 unit coverage by source file
+npm run check           # vp check, Stylelint, unit tests, and coverage floors
 npx playwright install chromium firefox webkit
-npm run test:e2e  # builds and serves a production copy on port 4180
+npm run test:e2e        # builds and serves a production copy on port 4180
 ```
+
+Vite+ handles the dev server, build, JS lint, formatting, and unit tests via the repo-local `vp` binary; no global install is needed. Styles still use Stylelint. Run `npm exec -- vp --help` for direct commands. The coverage report includes all `src/` JavaScript and JSX, even untouched modules. Open `coverage/index.html` or use `coverage/coverage-summary.json` and `coverage/lcov.info`. CI enforces project-wide minimums plus per-file floors for engine, fabrication, and selected pure helpers, and uploads the report as a workflow artifact.
 
 The [Playwright product journey](e2e/product.spec.js) covers the showcase, editing, sharing, local saves, and fabrication. Smaller browser checks cover native templates, responsive controls, and recovery. For an existing **production** preview, set `PLAYWRIGHT_BASE_URL` instead of starting a second server.
 

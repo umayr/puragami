@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test } from 'vite-plus/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { buildPackage, tileSTL } from '../export/fabrication.js';
 import { generateTile, panelPlan, validateMesh } from './geometry.js';

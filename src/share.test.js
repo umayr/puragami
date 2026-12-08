@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { createDefaultProject } from './engine/project.js';
 import { decodeDesignHash, encodeDesignHash } from './share.js';
 

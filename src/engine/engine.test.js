@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { unzipSync } from 'fflate';
 import {
