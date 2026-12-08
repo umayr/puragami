@@ -6,12 +6,13 @@ import SidebarResize from './components/SidebarResize.jsx';
 import ShareDialog from './components/ShareDialog.jsx';
 import { designURL } from './share.js';
 import { FORM_CONTROLS } from './engine/forms.js';
-import { readStencil } from './stencil.js';
+import { readStencil, readHeightMap } from './stencil.js';
 import { randomizeProject } from './engine/randomize.js';
 import { printWarnings } from './engine/geometry';
 import { useProject, useStudioWorker, downloadProject, downloadBytes, openProjectFile } from './studio';
 const Viewport = lazy(() => import('./Viewport.jsx'));
 const PlateExport = lazy(() => import('./components/PlateExport.jsx'));
+const FilamentPicker = lazy(() => import('./components/FilamentPicker.jsx'));
 import { Section, Slider, Select, Toggle } from './components/Controls';
 import './styles.css';
 
@@ -30,7 +31,7 @@ export default function App({initialProject=null,linkError=null}) {
   const { project, update, replace, undo, redo, canUndo, canRedo, beginEdit, endEdit, saveState, recovery, resumeAutosave, validationError, clearValidation } = useProject(initialProject);
   const { panel, busy, error, retry, job, canExport, exportPart, exportPackage, exportPlates, cancelExport, clearError } = useStudioWorker(project);
   const [selectedId, setSelectedId] = useState(null);
-  const [collection,setCollection]=useState('Featured');
+  const [collection,setCollection]=useState('Featured'),[showFilaments,setShowFilaments]=useState(false);
   const stencilRequest=useRef(0);
   const [canCapture, setCanCapture] = useState(false);
   const rendererReady = useCallback(()=>setCanCapture(true),[]);
@@ -71,7 +72,7 @@ export default function App({initialProject=null,linkError=null}) {
     const key=event=>{
       if(event.key==='Escape'){event.preventDefault();closeControls();}
       if(event.key!=='Tab')return;
-      const items=[...drawer.querySelectorAll('button:not(:disabled),input:not(:disabled),select,summary')].filter(el=>el.getClientRects().length&&!el.closest('.section:not([open]) .section-body'));
+      const items=[...drawer.querySelectorAll('button:not(:disabled),input:not(:disabled),select,summary')].filter(el=>el.getClientRects().length&&[...drawer.querySelectorAll('details:not([open])')].every(details=>!details.contains(el)||details.firstElementChild?.contains(el)));
       if(!items.length)return;
       // WebKit can skip buttons in its native tab order on macOS; cycle the
       // visible controls explicitly so focus cannot leave the drawer.
@@ -92,6 +93,7 @@ export default function App({initialProject=null,linkError=null}) {
   const randomize=group=>{endEdit();replace(randomizeProject(project,group));if(group==='all'||group==='layout')setSelectedId(null);};
   const warnings = selected ? printWarnings(project, selected) : [];
   const selectedColor=selected&&project.palette.colors[colorIndex(project,selected)];
+  const changeColours=(colors,spools=[])=>update(null,'palette',value=>({...value,colors,spools}));
   const exportWarnings = printWarnings(project, {height:deepest});
   const set = (group, key) => value => update(group, key, value);
   const slider = (group, key, label, min, max, step, unit) => <Slider key={key} label={label} value={project[group][key]} min={min} max={max} step={step} unit={unit} onChange={set(group, key)} beginEdit={beginEdit} endEdit={endEdit} />;
@@ -99,13 +101,14 @@ export default function App({initialProject=null,linkError=null}) {
   const toggle = (group, key, label) => <Toggle label={label} checked={project[group][key]} onChange={set(group, key)} />;
   const closeDialog = () => { setDialog(false); exportRef.current?.focus(); };
   const importFile = async e => { const file = e.target.files?.[0]; e.target.value = ''; if (!file) return; stencilRequest.current++; try { const next = await openProjectFile(file); replace(next); setSelectedId(null); setImportError(''); } catch (err) { setImportError(err?.message || 'Could not open project.'); } };
-  const importStencil=async event=>{
+  const importStencil=async (event,heightMap=false)=>{
     const file=event.target.files?.[0];event.target.value='';if(!file)return;
     const revision=++stencilRequest.current;
     try{
-      const stencil=await readStencil(file);
+      const stencil=await (heightMap?readHeightMap:readStencil)(file);
       if(stencilRequest.current!==revision)return;
-      update(null,'layout',layout=>({...layout,stencil,silhouette:'stencil',stencilInvert:false}));
+      if(heightMap)update(null,'field',field=>({...field,heightMap:stencil,type:'height-map'}));
+      else update(null,'layout',layout=>({...layout,stencil,silhouette:'stencil',stencilInvert:false}));
       setSelectedId(null);setImportError('');
     }catch(error){if(stencilRequest.current===revision)setImportError(error.message);}
   };
@@ -194,7 +197,11 @@ export default function App({initialProject=null,linkError=null}) {
       </Section>
       <Section number="03" title="Pattern" onRandomize={()=>randomize('field')} onReset={()=>replace({...project,field:createDefaultProject().field})}>
         {select('field','type','Pattern',FIELD_TYPES)}
-        {!['bulge','crater'].includes(field)&&slider('field','frequency','Frequency',.1,12,.1)}
+        {field==='height-map'&&<div className="stencil-controls">
+          <label className="stencil-label">Load height map image<input type="file" accept="image/png,image/jpeg,image/webp" onChange={event=>importStencil(event,true)}/></label>
+          <p className="control-note">Light pixels raise the relief. Only a 24 × 24 luminance grid is stored or shared; the image stays local.</p>
+        </div>}
+        {!['bulge','crater','height-map'].includes(field)&&slider('field','frequency','Frequency',.1,12,.1)}
         {['wave','fold'].includes(field)&&slider('field','angle','Angle',0,360,1,'°')}
         {['wave','rings','fold','spiral','ripple'].includes(field)&&slider('field','phase','Phase',0,360,1,'°')}
         {['rings','bulge','crater','spiral','ripple'].includes(field)&&<>{slider('field','centerX','Centre X',0,1,.01)}{slider('field','centerY','Centre Y',0,1,.01)}</>}
@@ -204,9 +211,33 @@ export default function App({initialProject=null,linkError=null}) {
         {['spiral','mosaic'].includes(field)&&slider('field','repeat',field==='spiral'?'Spiral arms':'Motif levels',2,8,1)}
         {(['noise','mosaic'].includes(field)||(family!=='surface'&&project.shape.pose==='scatter'))&&slider('field','seed','Seed',0,4294967295,1)}
         {field==='noise'&&slider('field','octaves','Octaves',1,6,1)}
+        <Select label="Height bands" value={String(project.field.levels)} options={ [['0','Smooth'],...Array.from({length:11},(_,i)=>[String(i+2),`${i+2} levels`])] } onChange={value=>update('field','levels',Number(value))}/>
         {toggle('field','invert','Invert pattern')}
       </Section>
-      <Section number="04" title="Palette" onRandomize={()=>randomize('palette')} onReset={()=>replace(reassignColours({...project,palette:createDefaultProject().palette}))}><Select label="Colour by" value={project.palette.mode} options={ [['height','Pattern at assignment'],['position','Column at assignment'],['solid','Solid']] } onChange={mode=>replace(reassignColours(project,mode))}/><p className="control-note">Tile colours are locked while you edit the geometry.</p><button type="button" className="secondary-action" disabled={project.palette.mode==='solid'} onClick={()=>replace(reassignColours(project))}>Reassign from current design</button><div className="palette-label">Preset palettes</div><div className="palette-list">{PALETTES.map((p, i) => <button type="button" key={`${p.name}-${i}`} className="palette-choice" aria-label={`Use ${p.name} palette`} title={p.name} onClick={() => update('palette','colors',[...p.colors])}>{p.colors.map((color,j) => <span key={j} style={{background:color}}/>)}</button>)}</div><div className="color-inputs">{project.palette.colors.map((color,i) => <label key={i}>Colour {i+1}<input type="color" value={color} onChange={e => { const colors = [...project.palette.colors]; colors[i] = e.target.value; update('palette','colors',colors); }} onFocus={beginEdit} onBlur={endEdit}/></label>)}</div><div className="palette-actions"><button type="button" disabled={project.palette.colors.length>=8} onClick={()=>update('palette','colors',[...project.palette.colors,project.palette.colors.at(-1)])}>Add colour</button><button type="button" disabled={project.palette.colors.length<=1} onClick={()=>update('palette','colors',project.palette.colors.slice(0,-1))}>Remove colour</button></div></Section>
+      <Section number="04" title="Palette" onRandomize={()=>randomize('palette')} onReset={()=>replace(reassignColours({...project,palette:createDefaultProject().palette}))}>
+        <Select label="Colour by" value={project.palette.mode} options={ [['height','Pattern at assignment'],['position','Column at assignment'],['solid','Solid']] } onChange={mode=>replace(reassignColours(project,mode))}/>
+        <p className="control-note">Tile colours are locked while you edit the geometry.</p>
+        {project.palette.mode!=='solid'&&<>
+          {slider('palette','randomAmount','Colour randomness',0,1,.05)}
+          {project.palette.randomAmount>0&&<>
+            {select('palette','randomStyle','Colour distribution',[['scatter','Seeded scatter'],['clusters','Seeded clusters']])}
+            {slider('palette','randomSeed','Colour seed',0,4294967295,1)}
+          </>}
+        </>}
+        <button type="button" className="secondary-action" disabled={project.palette.mode==='solid'} onClick={()=>replace(reassignColours(project))}>Reassign from current design</button>
+        <div className="palette-label">Preset palettes</div>
+        <div className="palette-list">{PALETTES.map((p,i)=><button type="button" key={`${p.name}-${i}`} className="palette-choice" aria-label={`Use ${p.name} palette`} title={p.name} onClick={()=>changeColours([...p.colors])}>{p.colors.map((color,j)=><span key={j} style={{background:color}}/>)}</button>)}</div>
+        <div className="color-inputs">{project.palette.colors.map((color,i)=><label key={i}>Colour {i+1}<input type="color" value={color} onChange={e=>{
+          const colors=[...project.palette.colors],spools=project.palette.spools.length?[...project.palette.spools]:[];
+          colors[i]=e.target.value;if(spools.length)spools[i]=null;changeColours(colors,spools);
+        }} onFocus={beginEdit} onBlur={endEdit}/></label>)}</div>
+        <div className="palette-actions">
+          <button type="button" disabled={project.palette.colors.length>=8} onClick={()=>changeColours([...project.palette.colors,project.palette.colors.at(-1)],project.palette.spools.length?[...project.palette.spools,null]:[])}>Add colour</button>
+          <button type="button" disabled={project.palette.colors.length<=1} onClick={()=>changeColours(project.palette.colors.slice(0,-1),project.palette.spools.slice(0,-1))}>Remove colour</button>
+        </div>
+        <button type="button" className="secondary-action" aria-expanded={showFilaments} onClick={()=>setShowFilaments(v=>!v)}>{showFilaments?'Hide filament palette':'Match filament colours'}</button>
+        {showFilaments&&<Suspense fallback={<p>Loading filament controls…</p>}><FilamentPicker palette={project.palette} onApply={changeColours}/></Suspense>}
+      </Section>
       <Section number="05" title="Print profile" defaultOpen={false} onReset={()=>replace({...project,print:createDefaultProject().print})}>
         <Select label="Printer" value={project.print.preset} options={ [['custom','Custom'],...PRINTERS.map(p=>[p.id,p.name])] } onChange={id=>replace(usePrinterPreset(project,id))}/>
         {slider('print','bedX','Bed width',5,1000,1,'mm')}{slider('print','bedY','Bed depth',5,1000,1,'mm')}{slider('print','bedZ','Build height',5,1000,1,'mm')}

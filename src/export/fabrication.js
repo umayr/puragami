@@ -63,7 +63,8 @@ export async function buildPackage(project,{onProgress=()=>{},signal,packed=fals
   const files={},parts=[],plates=[];
   const metadata=(tile)=>{
     const paletteIndex=colorIndex(p,tile);
-    return {id:tile.id,row:tile.row,column:tile.column,height:tile.height,paletteIndex,color:p.palette.colors[paletteIndex],transform:tile.transform,dimensions:tile.dimensions};
+    const spool=p.palette.spools[paletteIndex];
+    return {id:tile.id,row:tile.row,column:tile.column,height:tile.height,paletteIndex,color:p.palette.colors[paletteIndex],transform:tile.transform,dimensions:tile.dimensions,...(spool?.startsWith('sm:')?{filamentCatalogId:spool}:null)};
   };
   // Non-packed exports stream each part to its ZIP entry. Packed exports group
   // only metadata at first and hold meshes for just one build plate at a time.
