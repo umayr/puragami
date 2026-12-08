@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .pi/
+.ralph/
 playwright-report/
 test-results/
 .DS_Store

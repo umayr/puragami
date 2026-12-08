@@ -14,7 +14,6 @@ const Viewport = lazy(() => import('./Viewport.jsx'));
 const PlateExport = lazy(() => import('./components/PlateExport.jsx'));
 const FilamentPicker = lazy(() => import('./components/FilamentPicker.jsx'));
 import { Section, Slider, Select, Toggle } from './components/Controls';
-import './styles.css';
 
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const fmt = n => Number(n.toFixed(1)).toLocaleString();
@@ -142,7 +141,7 @@ export default function App({initialProject=null,linkError=null}) {
         <Select label="Study collection" value={collection} options={CATEGORIES} onChange={setCollection}/>
         <div className="presets">{studies.map(preset=><button type="button" className="preset" key={preset.id} title={preset.description} onClick={()=>loadStudy(preset)}><StudyArt project={preset.project}/><span>{preset.name}</span></button>)}</div>
       </div>
-      <Section number="01" title="Layout" onRandomize={()=>randomize('layout')} onReset={()=>replace({...project,layout:createDefaultProject().layout})}>
+      <Section title="Layout" onRandomize={()=>randomize('layout')} onReset={()=>replace({...project,layout:createDefaultProject().layout})}>
         <Select label="Footprint" value={project.layout.footprint} options={FOOTPRINTS} onChange={footprint=>update(null,'layout',layout=>({...layout,footprint,gap:Math.max(layout.gap,minimumGap(footprint))}))}/>
         {project.layout.footprint==='organic'&&<>
           {slider('layout','cellJitter','Cell irregularity',0,1,.05)}
@@ -161,7 +160,7 @@ export default function App({initialProject=null,linkError=null}) {
         {slider('layout','tileSize','Tile size',5,200,1,'mm')}{slider('layout','gap','Gap',minimumGap(project.layout.footprint),20,project.layout.footprint==='organic'?.05:.5,'mm')}
         <div className="measurement">{project.layout.silhouette==='full'?'Overall size':'Grid envelope'} <strong>{fmt(size.width)} × {fmt(size.height)} mm</strong></div>
       </Section>
-      <Section number="02" title="Shape" onRandomize={()=>randomize('shape')} onReset={()=>replace({...project,shape:createDefaultProject().shape})}>
+      <Section title="Shape" onRandomize={()=>randomize('shape')} onReset={()=>replace({...project,shape:createDefaultProject().shape})}>
         <Select label="Shape" value={family} groups={SHAPE_GROUPS} onChange={set('shape','family')}/>
         {select('shape','base','Base profile',BASES)}
         {slider('shape','baseThickness','Base thickness',.2,20,.1,'mm')}
@@ -196,7 +195,7 @@ export default function App({initialProject=null,linkError=null}) {
         {(project.shape.paramVariation>0||family==='sponge')&&slider('shape','paramSeed','Variation seed',0,4294967295,1)}
         {(project.shape.paramVariation>0||family==='sponge')&&<p className="control-note">{family==='surface'?'Varies base thickness and inset only; the surface stays continuous.':'Varies the active shape dimensions per tile without changing the grid, colours or part IDs.'}</p>}
       </Section>
-      <Section number="03" title="Pattern" onRandomize={()=>randomize('field')} onReset={()=>replace({...project,field:createDefaultProject().field})}>
+      <Section title="Pattern" onRandomize={()=>randomize('field')} onReset={()=>replace({...project,field:createDefaultProject().field})}>
         {select('field','type','Pattern',FIELD_TYPES)}
         {field==='height-map'&&<div className="stencil-controls">
           <label className="stencil-label">Load height map image<input type="file" accept="image/png,image/jpeg,image/webp" onChange={event=>importStencil(event,true)}/></label>
@@ -215,7 +214,7 @@ export default function App({initialProject=null,linkError=null}) {
         <Select label="Height bands" value={String(project.field.levels)} options={ [['0','Smooth'],...Array.from({length:11},(_,i)=>[String(i+2),`${i+2} levels`])] } onChange={value=>update('field','levels',Number(value))}/>
         {toggle('field','invert','Invert pattern')}
       </Section>
-      <Section number="04" title="Palette" onRandomize={()=>randomize('palette')} onReset={()=>replace(reassignColours({...project,palette:createDefaultProject().palette}))}>
+      <Section title="Palette" onRandomize={()=>randomize('palette')} onReset={()=>replace(reassignColours({...project,palette:createDefaultProject().palette}))}>
         <Select label="Colour by" value={project.palette.mode} options={ [['height','Pattern at assignment'],['position','Column at assignment'],['solid','Solid']] } onChange={mode=>replace(reassignColours(project,mode))}/>
         <p className="control-note">Tile colours are locked while you edit the geometry.</p>
         {project.palette.mode!=='solid'&&<>
@@ -239,7 +238,7 @@ export default function App({initialProject=null,linkError=null}) {
         <button type="button" className="secondary-action" aria-expanded={showFilaments} onClick={()=>setShowFilaments(v=>!v)}>{showFilaments?'Hide filament palette':'Match filament colours'}</button>
         {showFilaments&&<Suspense fallback={<p>Loading filament controls…</p>}><FilamentPicker palette={project.palette} onApply={changeColours}/></Suspense>}
       </Section>
-      <Section number="05" title="Print profile" defaultOpen={false} onReset={()=>replace({...project,print:createDefaultProject().print})}>
+      <Section title="Print profile" defaultOpen={false} onReset={()=>replace({...project,print:createDefaultProject().print})}>
         <Select label="Printer" value={project.print.preset} options={ [['custom','Custom'],...PRINTERS.map(p=>[p.id,p.name])] } onChange={id=>replace(usePrinterPreset(project,id))}/>
         {slider('print','bedX','Bed width',5,1000,1,'mm')}{slider('print','bedY','Bed depth',5,1000,1,'mm')}{slider('print','bedZ','Build height',5,1000,1,'mm')}
         {slider('print','margin','Plate margin',0,50,.5,'mm')}{slider('print','spacing','Part spacing',.5,30,.5,'mm')}
@@ -247,8 +246,8 @@ export default function App({initialProject=null,linkError=null}) {
         {toggle('print','engrave','Engrave rear IDs')}
         <p className="control-note">Portable 3MF uses these build dimensions. A native export instead uses the loaded slicer template’s bed and nozzle settings.</p>
       </Section>
-      <Section number="06" title="Scene" onRandomize={()=>randomize('view')} defaultOpen={false} onReset={()=>replace({...project,view:createDefaultProject().view})}>{toggle('view','edges','Show edges')}{toggle('view','wireframe','Show triangle wires')}{slider('view','lightAngle','Light angle',0,360,1,'°')}<label className="background-control">Background <input type="color" value={project.view.background} onChange={e => update('view','background',e.target.value)}/></label></Section>
-      <Section number="07" title="Project settings" defaultOpen={false}>
+      <Section title="Scene" onRandomize={()=>randomize('view')} defaultOpen={false} onReset={()=>replace({...project,view:createDefaultProject().view})}>{toggle('view','edges','Show edges')}{toggle('view','wireframe','Show triangle wires')}{slider('view','lightAngle','Light angle',0,360,1,'°')}<label className="background-control">Background <input type="color" value={project.view.background} onChange={e => update('view','background',e.target.value)}/></label></Section>
+      <Section title="Project settings" defaultOpen={false}>
         <label className="project-name-field">Project title
           <input maxLength={80} value={project.title} onChange={event=>update(null,'title',event.target.value)} onFocus={beginEdit} onBlur={endEdit}/>
         </label>

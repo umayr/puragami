@@ -40,7 +40,7 @@
 - Lead web retrieval succeeded for the homepage, catalog, free-template page, both product pages and package page. Lead inspected the public product images directly. The failed worker report is not used as evidence.
 
 ## Workspace
-- /Users/umayr/Code/paragami is empty and not a Git repository.
+- At project start, the working directory was empty and not yet a Git repository.
 - Planning helper requires Git. Use docs/plan/ directly to avoid introducing repository metadata outside the request.
 
 ## Sources visited

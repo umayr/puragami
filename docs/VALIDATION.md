@@ -1,5 +1,13 @@
 # Implementation validation
 
+## GitHub Pages preparation and tighter Coral Shoal
+
+- **Coral Shoal** reduces its assembly gap from 0.65 mm to 0.25 mm and lowers cell rounding. Projected shoulder coverage increased from 87.79% to 94.65%. The 3 mm print-bed clearance was not changed; the snugger 380-part design needed 19 mixed plates rather than 18. The prior comparison below remains valid for the previous recipe. Bambu Studio `--info` reported all five sampled tight STLs and all 16 objects on a portable plate as manifold; no physical fit or slicing claim.
+- Independent static review found that dense flared previews lost the cup opening. The low-detail builder now preserves it under the existing triangle budget. Simplified surface previews also retain canonical height metadata for plate grouping. A proposed normals issue was not reproduced: the locked Three.js helper modifies and returns the supplied non-indexed geometry. Stale editor styles and duplicate style imports were removed.
+- Four independently drafted originals were validated, rendered and visually reviewed: Leaf Fan, Mushroom Grove, Angular Quilt and Modular Bloom. The release build serves all sixteen editable designs from static assets.
+- **68 unit tests and 90 production browser checks passed** across Chromium, Firefox and WebKit (exit 0). The updated browser workflow tests the 0.25 mm gap, clamping when changing to another footprint, undo, and independent 3 mm printing clearance.
+- `npm run verify:release` verified the built site at a temporary `/puragami/` prefix (without an SPA fallback), including exact gallery links, the worker, catalog and bundled MIT notices. Workflow YAML parsed locally, and the production dependency audit reported 0 known vulnerabilities. Hosted Actions and deployment were not run.
+
 ## Irregular flared cups, filament palettes, and catalog audit
 
 - `npm test`: **66 passed**. Covers variable-cell gap, repeatability and actual bounds, V1–V5 compatibility, circular layouts, deterministic plate spacing and keep-outs, stencil/height-map round trips, local spool privacy and the bundled filament snapshot. Production build passes with the existing Three.js chunk-size advisory; the twelve renders and share URLs were regenerated and three new examples visually inspected.
