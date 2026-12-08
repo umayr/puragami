@@ -4,7 +4,9 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build && node scripts/build-notices.mjs",
@@ -13,19 +15,29 @@
     "test:e2e": "playwright test",
     "test:all": "npm test && npm run build && npm run test:e2e",
     "verify:release": "node scripts/verify-release.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint:js": "oxlint --deny-warnings .",
+    "lint:css": "stylelint \"{src,public}/**/*.css\" --max-warnings 0",
+    "lint": "npm run lint:js && npm run lint:css",
+    "check": "npm run format:check && npm run lint && npm test",
     "benchmark": "node scripts/benchmark.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^9.4.0",
+    "fflate": "^0.8.2",
+    "lucide-react": "^0.562.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "three": "^0.182.0",
-    "fflate": "^0.8.2",
-    "lucide-react": "^0.562.0"
+    "three": "^0.182.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.57.0",
     "@vitejs/plugin-react": "^5.1.2",
+    "oxlint": "^1.97.0",
+    "prettier": "^3.10.2",
+    "stylelint": "^16.26.1",
+    "stylelint-config-standard": "^39.0.1",
     "vite": "^7.3.0",
     "vitest": "^4.0.16"
   }
