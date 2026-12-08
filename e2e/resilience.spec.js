@@ -28,6 +28,37 @@ test('export cancellation at the stress limit recovers the editor', async ({ pag
   ).toBeEnabled();
 });
 
+test('local editor waits for the saved project before exposing edit controls', async ({ page }) => {
+  await openSection(page, 'Project settings');
+  await page.getByLabel('Project title').fill('Previously saved design');
+  await expect(page.getByText('Saved locally', { exact: true })).toBeVisible();
+  await page.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    const pending = [];
+    window.releaseDatabase = () => pending.splice(0).forEach((release) => release());
+    IDBFactory.prototype.open = function (...args) {
+      const request = open.apply(this, args);
+      request.addEventListener(
+        'success',
+        (event) => {
+          event.stopImmediatePropagation();
+          pending.push(() => request.onsuccess?.call(request, event));
+        },
+        { once: true },
+      );
+      return request;
+    };
+    window.databasePending = () => pending.length > 0;
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.databasePending());
+  await expect(page.getByRole('status')).toHaveText('Opening local project…');
+  await expect(page.getByRole('button', { name: 'Randomize design' })).toHaveCount(0);
+  await page.evaluate(() => window.releaseDatabase());
+  await openSection(page, 'Project settings');
+  await expect(page.getByLabel('Project title')).toHaveValue('Previously saved design');
+});
+
 test('unsupported autosave is preserved until explicit recovery', async ({ page }) => {
   await expect(page.getByText('Saved locally', { exact: true })).toBeVisible();
   await page.evaluate(async () => {

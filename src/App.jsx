@@ -27,6 +27,7 @@ const CATEGORIES = [...new Set(PRESETS.map(({ category }) => category))];
 export default function App({ initialProject = null, linkError = null }) {
   const {
     project,
+    loadingProject,
     update,
     replace,
     undo,
@@ -167,6 +168,7 @@ export default function App({ initialProject = null, linkError = null }) {
     });
     setSelectedId(null);
   };
+  if (loadingProject) return <p role="status">Opening local project…</p>;
   return (
     <div className={styles.appShell}>
       <EditorHeader

@@ -159,6 +159,7 @@ export function useProject(initialProject = null) {
   }, [travel]);
   return {
     project,
+    loadingProject: !initialProject && !hydrated,
     update,
     replace: apply,
     undo: () => travel('undo'),
