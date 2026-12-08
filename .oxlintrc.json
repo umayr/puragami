@@ -2,5 +2,6 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react"],
   "categories": { "correctness": "error" },
+  "rules": { "no-undef": "error" },
   "env": { "browser": true, "node": true, "es2024": true }
 }

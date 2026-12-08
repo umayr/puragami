@@ -1,0 +1,97 @@
+.plateExport {
+  border-top: 1px solid #e5d9cd;
+  margin-top: 16px;
+  padding-top: 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.plateExport > div:has(> select) {
+  margin-bottom: 3px;
+}
+
+.plateExport select {
+  max-width: min(245px, 66%);
+}
+
+.plateHelp,
+.templateSource p,
+.filamentMapping p,
+.platePreview p {
+  font-size: 11px;
+  line-height: 1.45;
+  margin: 0;
+  color: #685c51;
+}
+
+.templateSource,
+.filamentMapping,
+.platePreview {
+  background: #f6f3ed;
+  padding: 10px;
+  display: grid;
+  gap: 7px;
+}
+
+.templateSource label,
+.plateNumberField,
+.filamentMapping label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #55483c;
+}
+
+.templateSource label {
+  flex-wrap: wrap;
+}
+
+.templateSource input {
+  max-width: 100%;
+  font-size: 11px;
+}
+
+.templateSource [role='alert'] {
+  color: #a35a3c;
+}
+
+.templateDetected {
+  font-weight: 650;
+}
+
+.plateNumberField input {
+  width: 65px;
+  padding: 5px;
+  border: 1px solid #ded7ce;
+  background: #faf9f6;
+  color: #514941;
+}
+
+.plateSwatch {
+  width: 12px;
+  height: 12px;
+  border: 1px solid #0003;
+  flex: none;
+}
+
+.filamentMapping label select {
+  margin-left: auto;
+}
+
+.platePreview svg {
+  width: 100%;
+  height: 105px;
+}
+
+.plateDownloads {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.plateDownloads button {
+  padding: 9px 11px;
+}

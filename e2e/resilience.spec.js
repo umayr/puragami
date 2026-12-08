@@ -1,0 +1,161 @@
+import { test, expect } from '@playwright/test';
+import { downloaded, openSection, ready, setNumber } from './helpers.js';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+});
+
+test('export cancellation at the stress limit recovers the editor', async ({ page }) => {
+  await openSection(page, 'Print profile');
+  await page.getByLabel('Engrave rear IDs', { exact: true }).uncheck();
+  await setNumber(page, 'Rows', 100);
+  await setNumber(page, 'Columns', 100);
+  await ready(page);
+  await page.getByRole('button', { name: 'Export parts', exact: true }).click();
+  await page.getByRole('button', { name: 'Download package' }).click();
+  await page.getByRole('button', { name: 'Cancel export', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Download package' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await setNumber(page, 'Rows', 2);
+  await setNumber(page, 'Columns', 2);
+  await ready(page);
+  await expect(page.getByLabel('Rows value', { exact: true })).toHaveValue('2');
+  await expect(page.getByRole('button', { name: 'Inspect first tile', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Inspect first tile', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Export selected STL', exact: true }),
+  ).toBeEnabled();
+});
+
+test('unsupported autosave is preserved until explicit recovery', async ({ page }) => {
+  await expect(page.getByText('Saved locally', { exact: true })).toBeVisible();
+  await page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const r = indexedDB.open('relief-studio', 1);
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = reject;
+    });
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('projects', 'readwrite');
+      tx.objectStore('projects').put(
+        { schemaVersion: 99, title: 'Original future project' },
+        'autosave',
+      );
+      tx.oncomplete = resolve;
+      tx.onerror = reject;
+    });
+    db.close();
+  });
+  await page.reload();
+  await ready(page);
+  await expect(page.getByText('Autosave needs recovery', { exact: true })).toBeVisible();
+  await (
+    await openSection(page, 'Project settings').then(() => page.getByLabel('Project title'))
+  ).fill('New working copy');
+  await expect(page.getByText('Autosave needs recovery', { exact: true })).toBeVisible();
+  const original = await downloaded(page, () =>
+    page.getByRole('button', { name: 'Download original autosave' }).click(),
+  );
+  expect(JSON.parse(original.bytes.toString()).schemaVersion).toBe(99);
+  const stored = await page.evaluate(async () => {
+    const db = await new Promise((resolve) => {
+      const r = indexedDB.open('relief-studio', 1);
+      r.onsuccess = () => resolve(r.result);
+    });
+    const value = await new Promise((resolve) => {
+      const r = db.transaction('projects').objectStore('projects').get('autosave');
+      r.onsuccess = () => resolve(r.result);
+    });
+    db.close();
+    return value;
+  });
+  expect(stored.schemaVersion).toBe(99);
+});
+
+test('worker failure disables stale exports and retry restores them', async ({ page }) => {
+  await page.addInitScript(() => {
+    const Original = window.Worker;
+    window.Worker = class extends Original {
+      postMessage(data, ...rest) {
+        if (data.type === 'generate' && window.__failNextGeneration) {
+          window.__failNextGeneration = false;
+          queueMicrotask(() =>
+            this.dispatchEvent(
+              new ErrorEvent('error', { cancelable: true, message: 'Injected worker failure' }),
+            ),
+          );
+          return;
+        }
+        return super.postMessage(data, ...rest);
+      }
+    };
+  });
+  await page.reload();
+  await ready(page);
+  await page.getByRole('button', { name: 'Inspect first tile' }).click();
+  await page.evaluate(() => {
+    window.__failNextGeneration = true;
+  });
+  await setNumber(page, 'Rows', 3);
+  await expect(page.getByRole('alert')).toContainText('worker stopped');
+  await expect(page.getByRole('button', { name: 'Export selected STL' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await ready(page);
+  await expect(page.getByRole('button', { name: 'Export selected STL' })).toBeEnabled();
+});
+
+test('sidebar responds to drag and keyboard and restores saved width after reload', async ({
+  page,
+}) => {
+  const handle = page.getByRole('separator', { name: 'Resize design sidebar' });
+  const sidebar = page.getByRole('complementary', { name: 'Design controls' });
+  const width = async () => Math.round((await sidebar.boundingBox()).width);
+  await expect.poll(width).toBe(340);
+  const bounds = await handle.boundingBox();
+  const x = bounds.x + bounds.width / 2,
+    y = bounds.y + bounds.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 112, y, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(width).toBe(452);
+  await handle.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(width).toBe(468);
+  await page.reload();
+  await ready(page);
+  await expect.poll(width).toBe(468);
+  await page.setViewportSize({ width: 850, height: 760 });
+  await expect.poll(width).toBe(430);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect.poll(width).toBe(468);
+  await handle.focus();
+  await page.keyboard.press('Home');
+  await expect(handle).toHaveAttribute('aria-valuenow', '240');
+  await page.keyboard.press('End');
+  await expect(handle).toHaveAttribute('aria-valuenow', '560');
+  await handle.dblclick();
+  await expect.poll(width).toBe(340);
+});
+
+test('compact editor keeps actions accessible, with drawer focus returning on Escape', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 675 });
+  await page.goto('/');
+  for (const name of ['Share design', 'Export parts', 'Open controls'])
+    await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+  const trigger = page.getByRole('button', { name: 'Open controls' });
+  await trigger.click();
+  await expect(page.getByRole('button', { name: 'Close controls' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(
+    page.locator('#design-sidebar summary').filter({ hasText: 'Project settings' }),
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Close controls' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});

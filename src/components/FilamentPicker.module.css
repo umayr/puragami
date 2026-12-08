@@ -1,0 +1,88 @@
+.filamentPicker {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid #e1d9ce;
+  background: #f9f7f3;
+  font-size: 12px;
+}
+
+.filamentPicker > div:has(> select) {
+  margin-bottom: 9px;
+}
+
+.filamentPicker label:has(input:not([type='color'])) {
+  margin-bottom: 11px;
+}
+
+.filamentPicker [role='alert'] {
+  color: #934b34;
+}
+
+.filamentActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.filamentActions span {
+  font-size: 11px;
+  color: #625b53;
+}
+
+.filamentSwatches {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.filamentSwatches li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-top: 1px solid #e9e2d8;
+  padding-top: 5px;
+  overflow-wrap: anywhere;
+}
+
+.filamentSwatches small {
+  display: block;
+  color: #625b53;
+}
+
+.filamentChip {
+  width: 16px;
+  height: 16px;
+  border: 1px solid #0002;
+  border-radius: 2px;
+  flex: none;
+}
+
+.ownSpools {
+  margin-top: 9px;
+}
+
+.ownSpools summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+
+.ownSpools form {
+  padding-top: 8px;
+}
+
+.ownSpools form input {
+  max-width: 100%;
+}
+
+.ownSpools ul {
+  max-height: 220px;
+  overflow: auto;
+}
+
+.ownSpools li button {
+  margin-left: auto;
+  padding: 4px;
+}
