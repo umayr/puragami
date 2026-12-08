@@ -1,5 +1,12 @@
 # Implementation validation
 
+## Coral sponge and seeded shape variation
+
+- `npm test`: **56 passed**. New regressions cover V4 migration, independent seed channels and bounds, stable tile identity, dense preview simplification, connected through-pore topology, and portable export with manual rear labels. The production build passed with the existing lazy Three.js size advisory, and showcase assets were recaptured.
+- A separate 768-fixture local sweep varied footprint, base profile, seed, print dimensions and cup/through mode. All sampled meshes had consistently wound manifold edges, positive pore diameter, and correct height metadata. Bambu Studio 02.09.02.62 `--info`, in scratch settings, reported manifold geometry for 24 STL fixtures and all six parts on a packed portable 3MF. No slicing or physical print was performed; check the narrow openings, rim walls and overhangs in the slicer.
+- Frozen production Playwright: **81 passed** across Chromium, Firefox and WebKit (exit 0). New browser check opens Sponge Bed from the static gallery, edits its seed, undoes a pore-mode change, verifies the share URL, and downloads an STL and the parts ZIP with manual-label metadata.
+- Independent static review found no confirmed mesh/export blockers. The lead ran the executable checks.
+
 ## URL sharing and static showcase
 
 - `npm test`: **51 passed**. Checks include bounded base64url decoding, Unicode and stencil round-trips, V3-to-V4 migration with fixed pose, world-space height samples, manifold topology across footprint/base combinations, and the dense surface preview budget.
