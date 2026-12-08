@@ -1,3 +1,4 @@
+import { validateEdit } from './validateEdit.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createDefaultProject, validateProject } from '../engine/project.js';
 import { storedProject } from './storage.js';
@@ -94,8 +95,8 @@ export function useProject(initialProject = null) {
   const apply = useCallback(
     (value) => {
       try {
-        const next = validateProject(value),
-          before = current.current;
+        const before = current.current,
+          next = validateEdit(before, value);
         if (sameProject(next, before)) return;
         if (!gesture.current) recordHistory(pushHistory(history.current, before));
         current.current = next;
