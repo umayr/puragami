@@ -254,20 +254,31 @@ function fitVariable(parts, bed, obstacles, spacing) {
 }
 
 /** A single-colour plate can reuse filament 1; mixed groups require explicit, distinct slots. */
-export function validateFilaments(parts, template, mapping = {}, group = 'color') {
+export function mixedPlateColours(plates) {
+  return new Set(
+    plates.flatMap((plate) => (plate.paletteIndices.length > 1 ? plate.paletteIndices : [])),
+  );
+}
+export function validateFilaments(plates, template, mapping = {}) {
   if (!template) return {};
-  const used = [...new Set(parts.map((part) => part.paletteIndex))];
+  const used = [...new Set(plates.flatMap((plate) => plate.paletteIndices))];
+  const mixed = mixedPlateColours(plates);
   const slots = Object.fromEntries(
     used.map((index) => {
-      const slot = Number(mapping[index] ?? (group === 'color' || used.length === 1 ? 1 : NaN));
+      const slot = Number(mapping[index] ?? (mixed.has(index) ? NaN : 1));
       if (!Number.isInteger(slot) || slot < 1 || slot > template.slots.length)
         throw Error(`Assign colour ${index + 1} to a configured filament slot in your template.`);
       return [index, slot];
     }),
   );
-  if (group !== 'color' && new Set(Object.values(slots)).size < used.length)
+  if (
+    plates.some(
+      ({ paletteIndices }) =>
+        new Set(paletteIndices.map((i) => slots[i])).size !== paletteIndices.length,
+    )
+  )
     throw Error(
-      'Mixed-colour grouping needs a different filament slot for each used colour. Choose By colour to swap filament between plates.',
+      'Colours on the same plate need a different filament slot for each colour. Choose By colour to swap filament between plates.',
     );
   return slots;
 }

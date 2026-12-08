@@ -170,8 +170,8 @@ export async function buildPackage(
     }
   }
   if (packed) {
-    const slots = validateFilaments(parts, template, filaments, group),
-      placements = packPlates(print, parts, grouping),
+    const placements = packPlates(print, parts, grouping),
+      slots = validateFilaments(placements, template, filaments),
       byId = new Map(parts.map((part) => [part.id, part]));
     const makePlate = async (plate, onPart) => {
       const name = `plate-${String(plate.index).padStart(3, '0')}-${plate.tag}${template ? `-${template.vendor}` : ''}.3mf`;

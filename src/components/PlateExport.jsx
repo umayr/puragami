@@ -10,7 +10,7 @@ import {
   plateOutlines,
 } from '../export/preview.js';
 import { MAX_TEMPLATE_BYTES, readNativeTemplate } from '../export/nativeTemplate.js';
-import { PLATE_GROUPS } from '../export/packing.js';
+import { mixedPlateColours, PLATE_GROUPS } from '../export/packing.js';
 import { Select } from './Controls.jsx';
 
 const formats = [
@@ -48,7 +48,8 @@ export default function PlateExport({ project, panel, ready, onExport }) {
     [ready, parts, native, template, print, settings],
   );
   const used = [...new Set(parts.map((p) => p.paletteIndex))].sort((a, b) => a - b);
-  const mappingError = template ? filamentMappingError(parts, template, filaments, group) : '';
+  const mixedColours = mixedPlateColours(plan.plates);
+  const mappingError = template ? filamentMappingError(plan.plates, template, filaments) : '';
   const selected = plan.plates.find((p) => p.index === plateNumber) ?? plan.plates[0];
   const shapePaths = useMemo(
     () => plateOutlines(selected, parts, print.bedY),
@@ -187,7 +188,7 @@ export default function PlateExport({ project, panel, ready, onExport }) {
               Colour {index + 1}
               <select
                 aria-label={`Filament slot for colour ${index + 1}`}
-                value={filaments[index] ?? (group === 'color' || used.length === 1 ? '1' : '')}
+                value={filaments[index] ?? (mixedColours.has(index) ? '' : '1')}
                 onChange={(event) =>
                   setFilaments((current) => ({ ...current, [index]: event.target.value }))
                 }

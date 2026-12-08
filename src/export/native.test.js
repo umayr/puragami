@@ -100,6 +100,19 @@ describe('native project exports', () => {
     },
   );
 
+  it('reuses one slot when bed capacity separates different colours onto different plates', async () => {
+    const p = project();
+    p.layout.tileSize = 100;
+    const bytes = await buildPackage(p, {
+      packed: true,
+      group: 'mixed',
+      format: 'bambu',
+      templateBytes: bambu({ filament_colour: ['#ffffff'], filament_settings_id: ['PLA'] }),
+    });
+    const manifest = JSON.parse(strFromU8(unzipSync(bytes)['manifest.json']));
+    expect(manifest.plates).toHaveLength(4);
+    expect(manifest.parts.map((part) => part.filamentSlot)).toEqual([1, 1, 1, 1]);
+  });
   it('finds a usable shelf directly above a short keep-out instead of skipping a part height', () => {
     const plates = packPlates(
       {
