@@ -41,6 +41,7 @@ test('packing and ambiguous native filament assignments produce errors suitable 
     error: expect.stringContaining('left'),
   });
   const template = { slots: ['first', 'second'] };
-  expect(filamentMappingError(source, template, { 0: 1, 1: 1 }, 'mixed')).toContain('different');
-  expect(filamentMappingError(source, template, { 0: 1, 1: 2 }, 'mixed')).toBe('');
+  const { plates } = planPlates(print, source, { group: 'mixed' });
+  expect(filamentMappingError(plates, template, { 0: 1, 1: 1 })).toContain('different');
+  expect(filamentMappingError(plates, template, { 0: 1, 1: 2 })).toBe('');
 });

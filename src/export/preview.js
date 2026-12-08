@@ -26,9 +26,9 @@ export function planPlates(print, parts, settings) {
   }
 }
 
-export function filamentMappingError(parts, template, mapping, group) {
+export function filamentMappingError(plates, template, mapping) {
   try {
-    validateFilaments(parts, template, mapping, group);
+    validateFilaments(plates, template, mapping);
     return '';
   } catch (error) {
     return error.message;
