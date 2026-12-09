@@ -93,11 +93,15 @@ test('design, share, save and fabricate a relief from the showcase', async ({
     await expect(button('Wireframe')).toHaveAttribute('aria-pressed', 'true');
     await button('Wireframe').click();
     await button('Exit maximized preview').click();
-    await button('Inspect first tile').click();
+    await button('Inspect first tile').press('Enter');
     const inspector = page.getByRole('complementary', { name: 'Part inspector' });
     await expect(inspector.getByRole('heading')).toHaveText('R01-C01');
-    const stl = await downloaded(page, () => button('Export selected STL').click());
-    expect(stl.name).toBe('R01-C01.stl');
+    const picker = page.getByLabel('Inspect part', { exact: true });
+    await expect(picker).toBeFocused();
+    await picker.press('ArrowRight');
+    await expect(inspector.getByRole('heading')).toHaveText('R01-C02');
+    const stl = await downloaded(page, () => button('Export selected STL').press('Enter'));
+    expect(stl.name).toBe('R01-C02.stl');
     expect(stl.bytes.length).toBe(84 + stl.bytes.readUInt32LE(80) * 50);
     const png = await downloaded(page, () => button('Download PNG').click());
     expect(png.bytes.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));

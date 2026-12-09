@@ -47,7 +47,8 @@ export default function ShareDialog({ url, error, onClose }) {
         </div>
         <p>
           Anyone with the link can open an editable copy. The link contains this design’s title and
-          settings; it does not include uploaded slicer templates.
+          settings, including active stencil, height or colour-assignment grids. Source images,
+          personal spool IDs and slicer templates are not included.
         </p>
         {error ? (
           <p role="alert">{error}</p>

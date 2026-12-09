@@ -5,7 +5,7 @@ import { AutosaveConflict, storedProject } from './storage.js';
 import { editProject, pushHistory, travelHistory, sameProject, emptyHistory } from './edits.js';
 
 let saveQueue = Promise.resolve();
-export function useProject(initialProject = null) {
+export function useProject(initialProject = null, beforeSwitchRef) {
   const [project, setProject] = useState(() => initialProject ?? createDefaultProject()),
     [saveStatus, setSaveState] = useState(initialProject ? 'Shared copy' : 'Loading'),
     [savedProject, setSavedProject] = useState(null),
@@ -19,7 +19,18 @@ export function useProject(initialProject = null) {
     restoredFromDisk = useRef(false),
     history = useRef(emptyHistory()),
     gesture = useRef(null),
-    dirty = useRef(false);
+    dirty = useRef(false),
+    flush = useRef(null);
+  useEffect(() => {
+    if (!beforeSwitchRef) return;
+    beforeSwitchRef.current = async () => {
+      if (dirty.current) await flush.current?.();
+      return !dirty.current;
+    };
+    return () => {
+      beforeSwitchRef.current = null;
+    };
+  }, [beforeSwitchRef]);
   useEffect(() => {
     if (initialProject) return;
     let active = true;
@@ -77,10 +88,9 @@ export function useProject(initialProject = null) {
     )
       return;
     let active = true;
-    let started = false;
+    let pending;
     const save = () => {
-      if (started) return;
-      started = true;
+      if (pending) return pending;
       setSaveState('Saving');
       // Opening a database may finish out of order. Serialize complete writes and
       // check revision again before creating the transaction, not just its label.
@@ -94,9 +104,10 @@ export function useProject(initialProject = null) {
             diskRevision.current = revision;
           }
         });
-      saveQueue
+      pending = saveQueue
         .then(() => {
           if (active) {
+            if (current.current === project) dirty.current = false;
             setSavedProject(project);
             setSaveState('Saved locally');
           }
@@ -113,7 +124,9 @@ export function useProject(initialProject = null) {
             });
           } else setSaveState('Local save unavailable');
         });
+      return pending;
     };
+    flush.current = save;
     const timer = setTimeout(save, 450);
     const flushHidden = () => {
       if (document.hidden) save();
@@ -123,18 +136,19 @@ export function useProject(initialProject = null) {
     return () => {
       document.removeEventListener('visibilitychange', flushHidden);
       clearTimeout(timer);
+      flush.current = null;
       active = false;
     };
   }, [project, hydrated, autosaveBlocked, initialProject]);
   useEffect(() => {
-    if (initialProject || !dirty.current || savedProject === project) return;
+    if (!dirty.current || savedProject === project) return;
     const warn = (event) => {
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [initialProject, project, savedProject]);
+  }, [project, savedProject]);
   const recordHistory = useCallback((next) => {
     history.current = next;
     setAvailability({ canUndo: next.past.length > 0, canRedo: next.future.length > 0 });
@@ -175,12 +189,12 @@ export function useProject(initialProject = null) {
       const next = travelHistory(history.current, current.current, direction);
       if (!next) return;
       current.current = next.project;
-      dirty.current = true;
+      dirty.current = next.project !== initialProject;
       setProject(next.project);
       setValidationError(null);
       recordHistory(next.history);
     },
-    [endEdit, recordHistory],
+    [endEdit, initialProject, recordHistory],
   );
   // Complete pointer drags even when released outside an input.
   useEffect(() => {

@@ -13,7 +13,6 @@ export default function ExportDialog({
   exportPackage,
   exportWarnings,
   project,
-  panel,
   exportPlates,
   error,
   cancelExport,
@@ -78,7 +77,6 @@ export default function ExportDialog({
       <OptionalFeature name="Plate options" fallback={<p>Loading plate options…</p>}>
         <PlateExport
           project={project}
-          panel={panel}
           ready={canExport && !job && !!size.count}
           onExport={exportPlates}
         />

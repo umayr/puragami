@@ -24,7 +24,7 @@ import PalettePanel from './editor/PalettePanel.jsx';
 import ProjectSettings from './editor/ProjectSettings.jsx';
 
 const CATEGORIES = [...new Set(PRESETS.map(({ category }) => category))];
-export default function App({ initialProject = null, linkError = null }) {
+export default function App({ initialProject = null, linkError = null, beforeSwitchRef }) {
   const {
     project,
     loadingProject,
@@ -41,7 +41,7 @@ export default function App({ initialProject = null, linkError = null }) {
     resumeAutosave,
     validationError,
     clearValidation,
-  } = useProject(initialProject);
+  } = useProject(initialProject, beforeSwitchRef);
   const {
     panel,
     busy,
@@ -321,7 +321,6 @@ export default function App({ initialProject = null, linkError = null }) {
           exportPackage={exportPackage}
           exportWarnings={exportWarnings}
           project={project}
-          panel={panel}
           exportPlates={exportPlates}
           error={exportError || error}
           cancelExport={cancelExport}

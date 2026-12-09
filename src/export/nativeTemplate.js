@@ -1,5 +1,9 @@
 import { unzipSync, strToU8 } from 'fflate';
 
+import profileKeys from './profileKeys.json' with { type: 'json' };
+const known = Object.fromEntries(
+  Object.entries(profileKeys).map(([vendor, keys]) => [vendor, new Set(keys)]),
+);
 const CONFIG = { bambu: 'Metadata/project_settings.config', prusa: 'Metadata/Slic3r_PE.config' };
 const MARKER = {
   bambu: 'Metadata/model_settings.config',
@@ -13,7 +17,18 @@ const secret =
 const volatile =
   /^(?:filament_map(?:_\d+)?|filament_map_mode|ams_(?:mapping|slot|tray).*|bed_custom_(?:model|texture)|physical_printer(?:_settings_id|_name)?)$/i;
 const exec = /^post_process(?:$|_)/i;
-const allowedKey = (key) => !secret.test(key) && !volatile.test(key) && !exec.test(key);
+function allowedKey(vendor, key) {
+  if (
+    secret.test(key) ||
+    volatile.test(key) ||
+    exec.test(key) ||
+    /(?:^|_)notes?$|^(?:output_)?filename_format$/i.test(key)
+  )
+    return false;
+  if (!known[vendor].has(key))
+    throw Error('Unsupported native profile setting. Use portable 3MF instead.');
+  return true;
+}
 const display = (value) =>
   String(value ?? '')
     .trim()
@@ -73,7 +88,7 @@ function prusaSettings(text) {
     const match = line.match(/^\s*(?:;\s*)?([a-z][a-z0-9_]*)\s*=\s*(.*?)\s*$/i);
     if (!match) continue;
     const [, key, value] = match;
-    if (!allowedKey(key)) continue;
+    if (!allowedKey('prusa', key)) continue;
     config[key] = value;
     kept.push(`; ${key} = ${value}`);
   }
@@ -139,7 +154,16 @@ export function readNativeTemplate(bytes, vendor) {
     slots = slotLabels(labels, colors, Math.max(labels.length, colors.length, 1));
     printer = display(config.printer_settings_id || config.printer_model);
     settings = strToU8(
-      JSON.stringify(Object.fromEntries(Object.entries(config).filter(([key]) => allowedKey(key)))),
+      JSON.stringify(
+        Object.fromEntries(
+          Object.entries(config).filter(([key, value]) => {
+            if (!allowedKey('bambu', key)) return false;
+            if (![value].flat().every((v) => ['number', 'boolean', 'string'].includes(typeof v)))
+              throw Error('Unsupported nested native profile setting.');
+            return true;
+          }),
+        ),
+      ),
     );
   } else {
     ({ config, settings } = prusaSettings(text));

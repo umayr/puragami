@@ -95,6 +95,7 @@ export async function buildPackage(
     reserve = 0,
     filaments = {},
     templateBytes,
+    prepared,
     plateIndex,
   } = {},
 ) {
@@ -105,7 +106,9 @@ export async function buildPackage(
     [w] = footprintDimensions(p.layout),
     { columns } = p.layout;
   const template =
-    packed && format !== 'portable' ? readNativeTemplate(templateBytes, format) : null;
+    packed && format !== 'portable'
+      ? (prepared?.template ?? readNativeTemplate(templateBytes, format))
+      : null;
   const print = template ? { ...p.print, ...template.bed, nozzle: template.nozzle } : p.print;
   // Project files retain the original UI print settings; native engraving uses
   // the actual template nozzle and reports that setting in the manifest.
@@ -166,7 +169,7 @@ export async function buildPackage(
     }
   }
   if (packed) {
-    const placements = packPlates(print, parts, grouping),
+    const placements = prepared?.placements ?? packPlates(print, parts, grouping),
       slots = validateFilaments(placements, template, filaments),
       byId = new Map(parts.map((part) => [part.id, part]));
     const makePlate = async (plate, onPart) => {

@@ -36,16 +36,19 @@ def placements(path, vendor):
             slot = settings.find("metadata[@key='extruder']").attrib['value']
             transform = list(map(float, item.attrib['transform'].split()))
             # The test packs without rotating. Slicers may recenter local meshes.
-            assert transform[:9] == [1,0,0,0,1,0,0,0,1], transform
+            if transform[:9] != [1,0,0,0,1,0,0,0,1]:
+                raise ValueError(f"Unexpected build transform: {transform}")
             component = obj.find('{*}components/{*}component')
             if component is not None:
                 subpath = next(v for k,v in component.attrib.items() if k.endswith('}path'))
-                assert list(map(float, component.attrib['transform'].split())) == [1,0,0,0,1,0,0,0,1,0,0,0]
+                if list(map(float, component.attrib['transform'].split())) != [1,0,0,0,1,0,0,0,1,0,0,0]:
+                    raise ValueError('Unexpected component transform')
                 obj = ET.fromstring(archive.read(subpath.lstrip('/'))).find(
                     f"{{*}}resources/{{*}}object[@id='{component.attrib['objectid']}']")
             vertices = obj.findall('{*}mesh/{*}vertices/{*}vertex')
             world = sorted(tuple(round(float(v.attrib[k])+t, 4) for k,t in zip('xyz',transform[9:])) for v in vertices)
-            assert name not in parts and world
+            if name in parts or not world:
+                raise ValueError(f"Duplicate or empty part: {name}")
             parts[name] = (slot, world, len(obj.findall('{*}mesh/{*}triangles/{*}triangle')))
         return parts
 
@@ -66,8 +69,10 @@ def main():
                 cmd.append('--output')
             subprocess.run([*cmd,out,src], cwd=tmp, check=True, timeout=90)
             expected = placements(src, vendor)
-            assert {k:v[0] for k,v in expected.items()} == {'R01-C01':'1','R01-C02':'2' if vendor=='bambu' else '1'}
-            assert placements(out, vendor) == expected, f'{vendor}: round-trip changed geometry, positions or slots'
+            if {k:v[0] for k,v in expected.items()} != {'R01-C01':'1','R01-C02':'2' if vendor=='bambu' else '1'}:
+                raise ValueError(f'{vendor}: unexpected source parts or slots')
+            if placements(out, vendor) != expected:
+                raise ValueError(f'{vendor}: round-trip changed geometry, positions or slots')
             print(f'{vendor}: verified two named parts, world-space vertices, triangle counts and slots')
 
 

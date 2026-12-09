@@ -110,6 +110,20 @@ export default function PreviewStage({
               <div>
                 <span className={styles.eyebrow}>SELECTED PART</span>
                 <h3>{selected.id}</h3>
+                <label>
+                  Inspect part
+                  <input
+                    type="range"
+                    min="1"
+                    max={panel.tiles.length}
+                    value={panel.tiles.indexOf(selected) + 1}
+                    aria-valuetext={selected.id}
+                    ref={(input) => {
+                      if (input && document.activeElement === inspectRef.current) input.focus();
+                    }}
+                    onChange={(e) => setSelectedId(panel.tiles[e.target.valueAsNumber - 1].id)}
+                  />
+                </label>
               </div>
               <button
                 type="button"

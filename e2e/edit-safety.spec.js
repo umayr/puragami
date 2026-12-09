@@ -1,3 +1,5 @@
+import { encodeDesignHash } from '../src/share.js';
+import { createDefaultProject } from '../src/engine/project.js';
 import { test, expect } from '@playwright/test';
 import { downloaded, openSection, ready } from './helpers.js';
 
@@ -58,6 +60,113 @@ test('pending local edits guard navigation until committed', async ({ page, brow
   await page.reload();
   await openSection(page, 'Project settings');
   await expect(page.getByLabel('Project title')).toHaveValue('Keep pending draft');
+});
+
+test('fragment transitions commit pending local edits before Back and Forward', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openSection(page, 'Project settings');
+  await expect(page.getByText('Saved locally', { exact: true })).toBeVisible();
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.getByLabel('Project title').fill('Fragment draft');
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, encodeDesignHash(createDefaultProject()));
+  await expect(page.getByText('Shared copy', { exact: true })).toBeVisible();
+  await page.evaluate(() => history.back());
+  await expect(page.getByText('Saved locally', { exact: true })).toBeVisible();
+  await openSection(page, 'Project settings');
+  await expect(page.getByLabel('Project title')).toHaveValue('Fragment draft');
+  await page.evaluate(() => history.forward());
+  await expect(page.getByText('Shared copy', { exact: true })).toBeVisible();
+});
+
+test('shared drafts guard reload and cancelled traversals preserve both destinations', async ({
+  page,
+  browserName,
+}) => {
+  // Exercise the history.state fallback as well as native navigation indices.
+  if (browserName === 'firefox')
+    await page.addInitScript(() =>
+      Object.defineProperty(window, 'navigation', { value: undefined }),
+    );
+  const shared = (title) => encodeDesignHash({ ...createDefaultProject(), title });
+  const a = shared('Shared A'),
+    b = shared('Shared B');
+  const hash = () => page.evaluate(() => location.hash);
+  const title = page.getByLabel('Project title');
+  const guarded = () =>
+    page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  await page.goto('/');
+  await expect(page.getByText('Saved locally', { exact: true })).toBeVisible();
+  for (const target of [a, b]) {
+    await page.evaluate((h) => {
+      location.hash = h;
+    }, target);
+    await openSection(page, 'Project settings');
+    await expect(title).toHaveValue(target === a ? 'Shared A' : 'Shared B');
+  }
+  await page.evaluate(() => history.back());
+  await openSection(page, 'Project settings');
+  await expect(title).toHaveValue('Shared A');
+  expect(await guarded()).toBe(false);
+  await title.fill('Unsaved shared draft');
+  expect(await guarded()).toBe(true);
+  if (browserName === 'chromium') {
+    const warning = page.waitForEvent('dialog').then(async (d) => {
+      await d.dismiss();
+      return d.type();
+    });
+    await page.evaluate(() => location.reload());
+    expect(await warning).toBe('beforeunload');
+  }
+  const traverse = async (direction, discard) => {
+    const dialog = page.waitForEvent('dialog').then(async (d) => {
+      if (discard) await d.accept();
+      else await d.dismiss();
+      return d.type();
+    });
+    await page.evaluate((n) => history.go(n), direction);
+    expect(await dialog).toBe('confirm');
+  };
+  for (const direction of [-1, 1]) {
+    await traverse(direction, false);
+    await expect.poll(hash).toBe(a);
+    await expect(title).toHaveValue('Unsaved shared draft');
+    await traverse(direction, true);
+    if (direction === -1) {
+      await expect(page.getByText('Saved locally', { exact: true })).toBeVisible();
+      await openSection(page, 'Project settings');
+      await expect(title).not.toHaveValue('Unsaved shared draft');
+      await page.evaluate(() => history.forward());
+      await openSection(page, 'Project settings');
+      await expect(title).toHaveValue('Shared A');
+      await title.fill('Unsaved shared draft');
+    } else {
+      await expect.poll(hash).toBe(b);
+      await openSection(page, 'Project settings');
+      await expect(title).toHaveValue('Shared B');
+    }
+  }
+});
+
+test('a failed fragment save can be cancelled without losing the draft', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }));
+  await page.goto('/');
+  await openSection(page, 'Project settings');
+  await page.getByLabel('Project title').fill('Keep unsaved');
+  const confirmation = page.waitForEvent('dialog').then(async (dialog) => {
+    await dialog.dismiss();
+    return dialog.type();
+  });
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, encodeDesignHash(createDefaultProject()));
+  expect(await confirmation).toBe('confirm');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
+  await expect(page.getByLabel('Project title')).toHaveValue('Keep unsaved');
 });
 
 test('failed package does not block the next plate download', async ({ page }) => {

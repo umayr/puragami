@@ -1,15 +1,9 @@
 import featureStyles from './PlateExport.module.css';
 import styles from '../editor/Editor.module.css';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
-import {
-  plateParts,
-  plateSettings,
-  planPlates,
-  filamentMappingError,
-  plateOutlines,
-} from '../export/preview.js';
-import { MAX_TEMPLATE_BYTES, readNativeTemplate } from '../export/nativeTemplate.js';
+import { plateSettings, filamentMappingError, plateOutlines } from '../export/preview.js';
+
 import { mixedPlateColours, PLATE_GROUPS } from '../export/packing.js';
 import { Select } from './Controls.jsx';
 
@@ -19,34 +13,60 @@ const formats = [
   ['prusa', 'PrusaSlicer project · native'],
 ];
 
-export default function PlateExport({ project, panel, ready, onExport }) {
+export default function PlateExport({ project, ready, onExport }) {
   const [format, setFormat] = useState('portable');
   const [group, setGroup] = useState('color');
   const [heightBand, setBand] = useState('10');
   const [reserve, setReserve] = useState('0');
   const [source, setSource] = useState(null);
-  const [fileError, setFileError] = useState('');
   const [filaments, setFilaments] = useState({});
   const [plateNumber, selectPlate] = useState(1);
-  const generation = useRef(0);
-  const native = format !== 'portable',
-    template = source?.template;
-  const print = useMemo(
-    () => (template ? { ...project.print, ...template.bed } : project.print),
-    [project.print, template],
-  );
-  const parts = useMemo(() => plateParts(panel?.tiles, project.palette), [panel, project.palette]);
+  const sequence = useRef(0),
+    worker = useRef(null),
+    fileId = useRef(0);
+  const [result, setResult] = useState(null);
+  const native = format !== 'portable';
   const settings = useMemo(
     () => plateSettings(group, heightBand, reserve),
     [group, heightBand, reserve],
   );
-  const plan = useMemo(
-    () =>
-      !ready || !parts.length || (native && !template)
-        ? { plates: [], error: '' }
-        : planPlates(print, parts, settings),
-    [ready, parts, native, template, print, settings],
+  const request = useMemo(
+    () => ({ project, format, settings, source }),
+    [project, format, settings, source],
   );
+  useEffect(() => {
+    const instance = new Worker(new URL('../workers/plates.worker.js', import.meta.url), {
+      type: 'module',
+    });
+    worker.current = instance;
+    return () => {
+      instance.terminate();
+      worker.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (native && !source) return;
+    const instance = worker.current,
+      id = ++sequence.current;
+    instance.onmessage = ({ data }) => {
+      if (data.id === id) setResult({ request, ...data });
+    };
+    instance.onerror = () =>
+      setResult({
+        request,
+        parts: [],
+        plates: [],
+        error: 'Plate planning failed. Close and reopen Export to retry.',
+      });
+    instance.postMessage({ id, project, settings, format, file: source?.file, fileId: source?.id });
+    return () => {
+      instance.onmessage = null;
+      instance.onerror = null;
+    };
+  }, [request, project, native, format, settings, source]);
+  const plan = result?.request === request ? result : { parts: [], plates: [], error: '' };
+  const { parts, template } = plan;
+  const print = template ? { ...project.print, ...template.bed } : project.print;
   const used = [...new Set(parts.map((p) => p.paletteIndex))].sort((a, b) => a - b);
   const mixedColours = mixedPlateColours(plan.plates);
   const mappingError = template ? filamentMappingError(plan.plates, template, filaments) : '';
@@ -56,40 +76,25 @@ export default function PlateExport({ project, panel, ready, onExport }) {
     [selected, parts, print.bedY],
   );
   const chooseFormat = (mode) => {
-    generation.current++;
     setSource(null);
     setFilaments({});
-    setFileError('');
     setFormat(mode);
     selectPlate(1);
   };
-  const openTemplate = async (event) => {
+  const openTemplate = (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    const revision = ++generation.current;
-    setSource(null);
+    setSource({ file, id: ++fileId.current });
     setFilaments({});
-    setFileError('');
-    try {
-      if (file.size > MAX_TEMPLATE_BYTES)
-        throw Error('Choose a small, unsliced native project under 16 MiB.');
-      const bytes = new Uint8Array(await file.arrayBuffer()),
-        template = readNativeTemplate(bytes, format);
-      if (revision === generation.current) {
-        setSource({ template, bytes });
-        selectPlate(1);
-      }
-    } catch (error) {
-      if (revision === generation.current) setFileError(error.message);
-    }
+    selectPlate(1);
   };
   const download = (plateIndex) =>
     onExport({
       format,
       ...settings,
       filaments,
-      templateBytes: source?.bytes,
+      prepared: { template, placements: plan.plates },
       plateIndex,
     });
   const disabled = !ready || !selected || !!mappingError || !!plan.error;
@@ -105,19 +110,15 @@ export default function PlateExport({ project, panel, ready, onExport }) {
           <p>
             Use <strong>Save Project As</strong> in{' '}
             {format === 'bambu' ? 'Bambu Studio' : 'PrusaSlicer'} with your real printer, nozzle and
-            filaments selected. Use a trusted, unsliced project. Only print settings are reused; the
-            template stays here.
+            filaments selected. Use a trusted, unsliced project. Native downloads include profile
+            names and supported custom printer instructions. Review them before printing or sharing.
+            Choose portable 3MF for geometry only.
           </p>
           {template && (
             <p className={featureStyles.templateDetected}>
               {template.printer} · {template.bed.bedX} × {template.bed.bedY} × {template.bed.bedZ}{' '}
               mm · {template.slots.length} configured filament slot
               {template.slots.length !== 1 ? 's' : ''}
-            </p>
-          )}
-          {fileError && (
-            <p className={styles.warning} role="alert">
-              {fileError}
             </p>
           )}
         </div>

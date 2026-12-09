@@ -38,7 +38,13 @@ function canonical(project) {
 }
 
 export function encodeDesignHash(project) {
-  const json = JSON.stringify(canonical(project));
+  const design = canonical(project);
+  if (design.layout.silhouette !== 'stencil') design.layout.stencil = '';
+  if (design.field.type !== 'height-map') design.field.heightMap = '';
+  const anchor = design.palette.anchor.field;
+  if (design.palette.mode !== 'height' || anchor.type !== 'height-map') anchor.heightMap = '';
+  design.palette.spools = design.palette.spools.map((id) => (id?.startsWith('own:') ? null : id));
+  const json = JSON.stringify(design);
   const token = encodeBytes(encoder.encode(json));
   if (token.length > MAX_TOKEN_LENGTH)
     throw new Error('Design is too large to share (maximum link size is 8192 characters).');

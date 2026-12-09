@@ -41,7 +41,27 @@ export default defineConfig({
     ],
   },
   base: './',
-  plugins: lazyPlugins(() => [react()]),
+  plugins: lazyPlugins(() => [
+    react(),
+    {
+      name: 'editor-csp',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'post',
+        handler: () => [
+          {
+            tag: 'meta',
+            attrs: {
+              'http-equiv': 'Content-Security-Policy',
+              content:
+                "default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'",
+            },
+            injectTo: 'head-prepend',
+          },
+        ],
+      },
+    },
+  ]),
   worker: { format: 'es' },
   test: {
     include: ['src/**/*.test.js'],

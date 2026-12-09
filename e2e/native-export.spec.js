@@ -41,6 +41,13 @@ test('optional native mixed plates use template filaments and download individua
     'Metadata/model_settings.config': strToU8('<config/>'),
   });
   const input = page.getByLabel('Load native template', { exact: true });
+  await input.evaluate((element) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(16 * 1024 * 1024 + 1)], 'large.3mf'));
+    element.files = transfer.files;
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.getByRole('alert')).toContainText('under 16 MiB');
   await input.setInputFiles({
     name: 'wrong.3mf',
     mimeType: 'model/3mf',

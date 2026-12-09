@@ -56,6 +56,26 @@ describe('native project exports', () => {
   it('reads expected settings only and applies Bambu keep-outs and Prusa bed origin', () => {
     const b = readNativeTemplate(bambu(), 'bambu'),
       p = readNativeTemplate(prusa(), 'prusa');
+    expect(() => readNativeTemplate(bambu({ vendor_extension: 'private' }), 'bambu')).toThrow(
+      /unsupported native/i,
+    );
+    expect(() => readNativeTemplate(bambu({ name: { private: 'text' } }), 'bambu')).toThrow(
+      /nested/i,
+    );
+    const safe = JSON.parse(
+      strFromU8(
+        readNativeTemplate(bambu({ notes: 'private', machine_start_gcode: '; trusted' }), 'bambu')
+          .settings,
+      ),
+    );
+    expect(safe).not.toHaveProperty('notes');
+    expect(safe.machine_start_gcode).toBe('; trusted');
+    const files = unzipSync(prusa()),
+      key = 'Metadata/Slic3r_PE.config';
+    files[key] = strToU8(
+      strFromU8(files[key]) + '; unknown_extension = fixture\n'.replace('fixture\n', 'fixture\n'),
+    );
+    expect(() => readNativeTemplate(zipSync(files), 'prusa')).toThrow(/unsupported native/i);
     expect(b.bed.keepOuts).toEqual([{ x: 0, y: 0, w: 18, h: 28 }]);
     expect(p.bed).toMatchObject({ originX: -20, originY: -5, bedX: 180, bedY: 180 });
     expect([b, p].map((t) => t.slots.length)).toEqual([2, 2]);

@@ -45,6 +45,14 @@ try {
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } }),
     failures = [];
+  await page.exposeFunction('reportPolicyViolation', (directive) =>
+    failures.push('CSP: ' + directive),
+  );
+  await page.addInitScript(() =>
+    document.addEventListener('securitypolicyviolation', (event) =>
+      window.reportPolicyViolation(event.effectiveDirective),
+    ),
+  );
   page.on('pageerror', (error) => failures.push(error.message));
   page.on('request', (request) => {
     if (/^https?:/.test(request.url()) && !request.url().startsWith(url))
@@ -72,6 +80,8 @@ try {
   );
   assert.equal(JSON.parse(licenses[3]).license, 'MIT');
   await page.goto(url + 'showcase.html');
+  const policy = page.locator('meta[http-equiv="Content-Security-Policy"]');
+  assert.match(await policy.getAttribute('content'), /default-src 'none'/);
   const card = page.getByRole('link', { name: /Coral Shoal/ });
   const design = new URL(await card.getAttribute('href'), url);
   assert.equal(design.pathname, prefix);
@@ -82,6 +92,7 @@ try {
   });
   await card.click();
   await page.getByText('Preview ready', { exact: true }).waitFor();
+  assert.match(await policy.getAttribute('content'), /script-src 'self';/);
   await page.getByRole('button', { name: 'Match filament colours' }).click();
   await page.getByText(/nominal swatches from/).waitFor();
   assert.deepEqual(failures, []);

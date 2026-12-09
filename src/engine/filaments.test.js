@@ -61,7 +61,10 @@ test('suggests distinct nominal swatches and saves own spool names only locally'
   const p = createDefaultProject();
   p.palette.colors = entries.map((e) => e.colors[0]);
   p.palette.spools = entries.map((e) => e.id);
-  expect(decodeDesignHash(encodeDesignHash(p)).palette).toEqual(p.palette);
+  expect(decodeDesignHash(encodeDesignHash(p)).palette).toEqual({
+    ...p.palette,
+    spools: p.palette.spools.map(() => null),
+  });
   expect(JSON.stringify(decodeDesignHash(encodeDesignHash(p)))).not.toContain('Rust');
 });
 
@@ -126,6 +129,8 @@ test('uses only the shared 24 × 24 map and honours optional height bands', () =
   p.field.levels = 4;
   expect(fieldValue(p, 0.5, 0.3)).toBeCloseTo(2 / 3);
   p.palette.anchor.field = { ...p.field };
+  p.layout.silhouette = 'stencil';
+  p.palette.mode = 'height';
   p.layout.stencil = '1'.repeat(48 * 48);
   const hash = encodeDesignHash(p);
   expect(decodeDesignHash(hash)).toEqual(validateProject(p));
