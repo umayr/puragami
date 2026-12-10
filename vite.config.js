@@ -72,11 +72,11 @@ export default defineConfig({
       reporter: [['text', { maxCols: 130 }], 'html', 'json-summary', 'lcovonly'],
       thresholds: {
         // Report UI and browser adapters too; Playwright verifies those separately.
-        statements: 59,
-        branches: 55,
-        functions: 45,
-        lines: 60,
-        'src/{engine/**/*.js,export/**/*.js,editor/design.js,preview/camera.js,project/edits.js,share.js}':
+        statements: 65,
+        branches: 60,
+        functions: 53,
+        lines: 65,
+        'src/{engine/**/*.js,export/**/*.js,editor/design.js,preview/camera.js,project/{edits,storage,spoolStorage,useProject}.js,share.js}':
           {
             perFile: true,
             statements: 80,

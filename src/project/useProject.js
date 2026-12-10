@@ -5,6 +5,14 @@ import { AutosaveConflict, storedProject } from './storage.js';
 import { editProject, pushHistory, travelHistory, sameProject, emptyHistory } from './edits.js';
 
 let saveQueue = Promise.resolve();
+const TEXT_INPUTS = new Set(['text', 'search', 'url', 'email', 'tel', 'password', 'number']);
+// Leave native undo to fields that edit text; sliders and toggles use project history.
+export function editsText(target) {
+  if (!target) return false;
+  if (target.isContentEditable) return true;
+  if (target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return true;
+  return target.tagName === 'INPUT' && TEXT_INPUTS.has(target.type);
+}
 export function useProject(initialProject = null, beforeSwitchRef) {
   const [project, setProject] = useState(() => initialProject ?? createDefaultProject()),
     [saveStatus, setSaveState] = useState(initialProject ? 'Shared copy' : 'Loading'),
@@ -16,6 +24,7 @@ export function useProject(initialProject = null, beforeSwitchRef) {
     [autosaveBlocked, setAutosaveBlocked] = useState(false);
   const current = useRef(project),
     diskRevision = useRef(0),
+    revisionKnown = useRef(false),
     restoredFromDisk = useRef(false),
     history = useRef(emptyHistory()),
     gesture = useRef(null),
@@ -38,6 +47,7 @@ export function useProject(initialProject = null, beforeSwitchRef) {
       .then((record) => {
         if (!active) return;
         diskRevision.current = record.revision;
+        revisionKnown.current = true;
         const value = record.value;
         if (record.exists) {
           try {
@@ -207,12 +217,7 @@ export function useProject(initialProject = null, beforeSwitchRef) {
   }, [endEdit]);
   useEffect(() => {
     const listener = (e) => {
-      if (
-        !(e.metaKey || e.ctrlKey) ||
-        e.key.toLowerCase() !== 'z' ||
-        /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)
-      )
-        return;
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || editsText(e.target)) return;
       e.preventDefault();
       travel(e.shiftKey ? 'redo' : 'undo');
     };
@@ -233,7 +238,18 @@ export function useProject(initialProject = null, beforeSwitchRef) {
     endEdit,
     saveState: saveStatus === 'Saved locally' && savedProject !== project ? 'Saving' : saveStatus,
     recovery,
-    resumeAutosave: () => {
+    resumeAutosave: async () => {
+      // After a failed startup read, learn the stored revision first so the
+      // confirmed replacement is not reported as another tab's conflict.
+      if (!revisionKnown.current) {
+        try {
+          diskRevision.current = (await storedProject()).revision;
+          revisionKnown.current = true;
+        } catch {
+          setSaveState('Local save unavailable');
+          return;
+        }
+      }
       setRecovery(null);
       setAutosaveBlocked(false);
     },
