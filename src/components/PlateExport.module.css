@@ -61,6 +61,10 @@
   font-weight: 650;
 }
 
+.templateFile {
+  overflow-wrap: anywhere;
+}
+
 .plateNumberField input {
   width: 65px;
   padding: 5px;
@@ -77,6 +81,9 @@
 }
 
 .filamentMapping label select {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
   margin-left: auto;
 }
 

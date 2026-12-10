@@ -62,6 +62,7 @@ test('optional native mixed plates use template filaments and download individua
     buffer: Buffer.from(template),
   });
   await expect(page.getByText(/A1 mini E2E.*2 configured filament slots/)).toBeVisible();
+  await expect(page.getByText('Template: a1-mini.3mf', { exact: true })).toBeVisible();
   await page.getByLabel('Group plates', { exact: true }).selectOption('mixed');
   await expect(
     page.getByRole('button', { name: 'Download this plate', exact: true }),
