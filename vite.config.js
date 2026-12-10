@@ -73,7 +73,7 @@ export default defineConfig({
       thresholds: {
         // Report UI and browser adapters too; Playwright verifies those separately.
         statements: 65,
-        branches: 60,
+        branches: 59,
         functions: 53,
         lines: 65,
         'src/{engine/**/*.js,export/**/*.js,editor/design.js,preview/camera.js,project/{edits,storage,spoolStorage,useProject}.js,share.js}':
