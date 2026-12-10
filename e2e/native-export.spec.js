@@ -47,13 +47,15 @@ test('optional native mixed plates use template filaments and download individua
     element.files = transfer.files;
     element.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await expect(page.getByRole('alert')).toContainText('under 16 MiB');
+  await expect(page.getByRole('alert').filter({ hasText: 'under 16 MiB' })).toBeVisible();
   await input.setInputFiles({
     name: 'wrong.3mf',
     mimeType: 'model/3mf',
     buffer: Buffer.from(zipSync({ '3D/3dmodel.model': strToU8('<model/>') })),
   });
-  await expect(page.getByRole('alert')).toContainText('not a Bambu Studio project');
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'not a Bambu Studio project' }),
+  ).toBeVisible();
   await input.setInputFiles({
     name: 'a1-mini.3mf',
     mimeType: 'model/3mf',
