@@ -17,7 +17,7 @@ for (const [chunk, name] of [
       await page.getByRole('button', { name: 'Match filament colours' }).click();
     if (chunk === 'PlateExport')
       await page.getByRole('button', { name: 'Export parts', exact: true }).click();
-    await expect(page.getByRole('alert')).toContainText(`${name} unavailable`);
+    await expect(page.getByRole('alert').filter({ hasText: `${name} unavailable` })).toBeVisible();
     if (chunk === 'PlateExport') {
       await page.keyboard.press('Escape');
       await expect(page.getByRole('button', { name: 'Export parts', exact: true })).toBeFocused();
@@ -192,7 +192,7 @@ test('failed package does not block the next plate download', async ({ page }) =
   await ready(page);
   await page.getByRole('button', { name: 'Export parts', exact: true }).click();
   await page.getByRole('button', { name: 'Download package' }).click();
-  await expect(page.getByRole('alert')).toHaveText('Package exceeds budget');
+  await expect(page.getByRole('alert').filter({ hasText: 'Package exceeds budget' })).toBeVisible();
   const file = await downloaded(page, () =>
     page.getByRole('button', { name: 'Download this plate' }).click(),
   );

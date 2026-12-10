@@ -144,7 +144,7 @@ test('a stale tab keeps its draft without replacing a newer autosave', async ({
   await expect(page.getByText('Saved locally', { exact: true })).toBeVisible();
   await openSection(stale, 'Project settings');
   await stale.getByLabel('Project title').fill('Second tab draft');
-  await expect(stale.getByRole('alert')).toContainText('Another tab saved');
+  await expect(stale.getByRole('alert').filter({ hasText: 'Another tab saved' })).toBeVisible();
   const draft = await downloaded(stale, () =>
     stale.getByRole('button', { name: 'Save', exact: true }).click(),
   );
@@ -180,7 +180,7 @@ test('worker failure disables stale exports and retry restores them', async ({ p
     window.__failNextGeneration = true;
   });
   await setNumber(page, 'Rows', 3);
-  await expect(page.getByRole('alert')).toContainText('worker stopped');
+  await expect(page.getByRole('alert').filter({ hasText: 'worker stopped' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Export selected STL' })).toBeDisabled();
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
   await ready(page);
@@ -240,4 +240,22 @@ test('compact editor keeps actions accessible, with drawer focus returning on Es
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('export actions stay in place while plate options load', async ({ page }) => {
+  let release;
+  const loaded = new Promise((resolve) => (release = resolve));
+  await page.route('**/assets/PlateExport-*.js', async (route) => {
+    await loaded;
+    await route.continue();
+  });
+  await page.goto('/');
+  await ready(page);
+  await page.getByRole('button', { name: 'Export parts', exact: true }).click();
+  const action = page.getByRole('button', { name: 'Download package' });
+  await expect(page.getByText('Loading plate options')).toBeVisible();
+  const before = await action.boundingBox();
+  release();
+  await expect(page.getByRole('button', { name: 'Download 3MF plates' })).toBeVisible();
+  expect(await action.boundingBox()).toEqual(before);
 });

@@ -420,7 +420,7 @@
 .modal {
   background: #fffdfa;
   width: min(520px, calc(100% - 40px));
-  margin: auto;
+  margin: 20px auto auto;
   border: 0;
   color: inherit;
   padding: 36px;
