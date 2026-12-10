@@ -107,6 +107,11 @@ export default function PlateExport({ project, ready, onExport }) {
             Load native template
             <input type="file" accept=".3mf" onChange={openTemplate} />
           </label>
+          {source && (
+            <p className={featureStyles.templateFile} aria-live="polite">
+              {template || plan.error ? 'Template' : 'Reading'}: {source.file.name}
+            </p>
+          )}
           <p>
             Use <strong>Save Project As</strong> in{' '}
             {format === 'bambu' ? 'Bambu Studio' : 'PrusaSlicer'} with your real printer, nozzle and
@@ -199,8 +204,8 @@ export default function PlateExport({ project, ready, onExport }) {
                 </option>
                 {template.slots.map((slot) => (
                   <option key={slot.number} value={slot.number}>
-                    {slot.number} · {slot.name}
-                    {slot.color ? ` · ${slot.color}` : ''}
+                    {slot.number} · {slot.color ? `${slot.color} · ` : ''}
+                    {slot.name}
                   </option>
                 ))}
               </select>
