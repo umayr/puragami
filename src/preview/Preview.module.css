@@ -29,7 +29,7 @@
   background: #fbfaf7;
   padding: 4px;
   white-space: nowrap;
-  z-index: 1;
+  z-index: 3;
   bottom: 12px;
   border-radius: 5px;
   border: 1px solid #e1dcd4;
@@ -154,6 +154,7 @@
 
 .canvasHud {
   position: absolute;
+  z-index: 3;
   top: 12px;
   left: 12px;
   right: 12px;

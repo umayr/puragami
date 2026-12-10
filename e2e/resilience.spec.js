@@ -259,3 +259,32 @@ test('export actions stay in place while plate options load', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Download 3MF plates' })).toBeVisible();
   expect(await action.boundingBox()).toEqual(before);
 });
+
+test('preview tools stay usable when WebGL2 is unavailable', async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return /webgl/i.test(type) ? null : getContext.call(this, type, ...rest);
+    };
+  });
+  await page.goto('/');
+  await ready(page);
+  await expect(page.getByRole('alert').filter({ hasText: '3D preview unavailable' })).toBeVisible();
+  // The fallback must not cover the measurements or camera tools.
+  const summary = page.getByLabel('Design measurements');
+  expect(
+    await summary.evaluate((el) => {
+      // The HUD ignores pointer events; enable them only for this hit test.
+      const hud = el.parentElement,
+        r = el.getBoundingClientRect();
+      hud.style.pointerEvents = 'auto';
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      hud.style.pointerEvents = '';
+      return el.contains(hit);
+    }),
+  ).toBe(true);
+  await page
+    .getByRole('button', { name: 'Maximize preview', exact: true })
+    .click({ timeout: 5000 });
+  await expect(page.getByRole('button', { name: 'Exit maximized preview' })).toBeVisible();
+});
