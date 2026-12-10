@@ -102,3 +102,17 @@
 .plateDownloads button {
   padding: 9px 11px;
 }
+
+@media (width <= 600px) {
+  /* Stack labels so long format and grouping options are not truncated. */
+  .plateExport div:has(> select) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .plateExport div:has(> select) select {
+    width: 100%;
+    max-width: none;
+  }
+}

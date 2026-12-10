@@ -49,4 +49,6 @@ select {
 
 input[type='checkbox'] {
   accent-color: #b95d3e;
+  width: 18px;
+  height: 18px;
 }
