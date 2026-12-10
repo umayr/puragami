@@ -39,7 +39,7 @@
 .canvasTools button {
   background: none;
   padding: 9px 11px;
-  font-size: 10px;
+  font-size: 11px;
   display: flex;
   align-items: center;
   border-radius: 3px;
@@ -48,7 +48,7 @@
 
 .canvasTools button.active {
   background: #ece6dd;
-  color: #a95339;
+  color: #8f4129;
 }
 
 .canvasTools > span {
@@ -176,7 +176,7 @@
   background: #fbfaf7ed;
   border: 1px solid #40351f18;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -204,7 +204,7 @@
   gap: 4px;
   color: #604f41;
   background: #fbfaf7dd;
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.06em;
   font-weight: 700;
   pointer-events: none;

@@ -44,10 +44,10 @@
 }
 
 .eyebrow {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.15em;
-  color: #a79a8c;
+  color: #766a5d;
 }
 
 .topActions {
@@ -200,7 +200,7 @@
   text-align: left;
   min-width: 0;
   color: #625a51;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .presetArt {
@@ -218,7 +218,7 @@
 .preset span {
   display: block;
   text-overflow: ellipsis;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.25;
   white-space: normal;
   overflow: hidden;
@@ -246,7 +246,7 @@
 
 .sectionPlus {
   margin-left: auto;
-  color: #a99d91;
+  color: #7d7165;
   font-size: 19px;
   font-weight: 300;
 }
@@ -279,8 +279,8 @@
   display: flex;
   align-items: center;
   gap: 3px;
-  color: #a0968b;
-  font-size: 10px;
+  color: #766a5d;
+  font-size: 11px;
 }
 
 .numberWrap input {
@@ -293,11 +293,12 @@
   font-size: 11px;
 }
 
+/* A taller box keeps the native track look but gives a 24px hit area. */
 .control input[type='range'] {
   display: block;
   width: 100%;
-  height: 3px;
-  margin: 12px 0 0;
+  height: 24px;
+  margin: 2px 0 -10px;
   accent-color: #bd674a;
 }
 
@@ -311,8 +312,8 @@
   padding: 11px;
   display: flex;
   justify-content: space-between;
-  font-size: 10px;
-  color: #93897e;
+  font-size: 11px;
+  color: #6f6559;
 }
 
 .measurement strong {
@@ -320,8 +321,9 @@
 }
 
 .paletteLabel {
-  font-size: 9px;
-  color: #a3998d;
+  font-size: 10px;
+  font-weight: 650;
+  color: #766a5d;
   letter-spacing: 0.12em;
   margin: 20px 0 9px;
 }
@@ -352,8 +354,8 @@
 }
 
 .colorInputs label {
-  font-size: 9px;
-  color: #8c8276;
+  font-size: 11px;
+  color: #665c51;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -375,10 +377,10 @@
 }
 
 .exportSummary span {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.13em;
-  color: #a2988c;
+  color: #766a5d;
 }
 
 .warning {
@@ -600,9 +602,10 @@
 .resetButton {
   margin-left: auto;
   background: none;
-  color: #a19080;
-  font-size: 10px;
-  padding: 4px;
+  color: #85593f;
+  font-size: 11px;
+  min-height: 24px;
+  padding: 4px 6px;
 }
 
 .resetButton + .sectionPlus {
@@ -616,10 +619,11 @@
 }
 
 .paletteActions button {
-  font-size: 10px;
+  font-size: 12px;
   background: none;
-  color: #a65c43;
-  padding: 5px 0;
+  color: #94492f;
+  min-height: 24px;
+  padding: 4px 0;
 }
 
 .recoveryAlert {
@@ -745,7 +749,7 @@
 
 .stencilLabel input {
   max-width: 100%;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .stencilControls .toggleControl {
@@ -889,6 +893,11 @@
   font-size: 12px;
 }
 
+/* Sidebar options such as “Pattern at assignment” need more than the global 155px. */
+.selectControl select {
+  max-width: min(200px, 66%);
+}
+
 @media (width <= 1010px) {
   .topbar {
     gap: 12px;
@@ -966,5 +975,24 @@
   .control input[type='range'] {
     height: 18px;
     margin-top: 5px;
+  }
+}
+
+@media (width <= 600px) {
+  .modal {
+    width: calc(100% - 24px);
+    margin-top: 12px;
+    max-height: calc(100dvh - 24px);
+    padding: 24px 20px 0;
+  }
+
+  /* Keep Close reachable while the long export dialog scrolls. */
+  .modalActions {
+    position: sticky;
+    bottom: 0;
+    margin: 16px -20px 0;
+    padding: 12px 20px 16px;
+    background: #fffdfa;
+    border-top: 1px solid #eee7dd;
   }
 }
