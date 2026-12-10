@@ -105,12 +105,13 @@ test('shared drafts guard reload and cancelled traversals preserve both destinat
     await page.evaluate((h) => {
       location.hash = h;
     }, target);
-    await openSection(page, 'Project settings');
+    // Navigation switches designs asynchronously; wait for the remount before opening sections.
     await expect(title).toHaveValue(target === a ? 'Shared A' : 'Shared B');
+    await openSection(page, 'Project settings');
   }
   await page.evaluate(() => history.back());
-  await openSection(page, 'Project settings');
   await expect(title).toHaveValue('Shared A');
+  await openSection(page, 'Project settings');
   expect(await guarded()).toBe(false);
   await title.fill('Unsaved shared draft');
   expect(await guarded()).toBe(true);
@@ -141,13 +142,13 @@ test('shared drafts guard reload and cancelled traversals preserve both destinat
       await openSection(page, 'Project settings');
       await expect(title).not.toHaveValue('Unsaved shared draft');
       await page.evaluate(() => history.forward());
-      await openSection(page, 'Project settings');
       await expect(title).toHaveValue('Shared A');
+      await openSection(page, 'Project settings');
       await title.fill('Unsaved shared draft');
     } else {
       await expect.poll(hash).toBe(b);
-      await openSection(page, 'Project settings');
       await expect(title).toHaveValue('Shared B');
+      await openSection(page, 'Project settings');
     }
   }
 });
