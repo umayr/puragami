@@ -4,7 +4,7 @@ Design tiled, 3D-printable wall art in your browser. Start with a design from **
 
 ## Run locally
 
-Use Node.js 24.11+ (24.x) and a browser with WebGL2 for the 3D preview.
+Use Node.js 22.18+, 24.11+ or 26+ (CI uses 24) and a browser with WebGL2 for the 3D preview.
 
 ```sh
 npm ci
