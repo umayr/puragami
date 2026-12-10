@@ -81,6 +81,8 @@ jobs:
 
   deploy:
     needs: [eligible, build]
+    # The default success() also requires the skipped `checks` ancestor on workflow_run.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     concurrency:
       group: github-pages
       queue: max
