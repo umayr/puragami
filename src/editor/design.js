@@ -1,7 +1,6 @@
 import { FORM_CONTROLS } from '../engine/forms.js';
 import { minimumGap } from '../engine/layout.js';
 
-export const formatMeasure = (n) => Number(n.toFixed(1)).toLocaleString();
 export function changeFootprint(layout, footprint) {
   return { ...layout, footprint, gap: Math.max(layout.gap, minimumGap(footprint)) };
 }

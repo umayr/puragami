@@ -3,7 +3,7 @@ import { Section, Select } from '../components/Controls.jsx';
 import { createDefaultProject, PRINTERS, usePrinterPreset } from '../engine/project.js';
 import { magnetBaseThickness } from '../engine/magnets.js';
 
-export default function ProjectSettings({ project, controls, actions }) {
+export default function ProjectSettings({ project, controls, actions, units }) {
   const { slider, toggle } = controls;
   const { randomize, replace, update, beginEdit, endEdit } = actions;
 
@@ -68,6 +68,19 @@ export default function ProjectSettings({ project, controls, actions }) {
         </label>
       </Section>
       <Section title="Project settings" defaultOpen={false}>
+        <Select
+          label="Display units"
+          value={units.units}
+          options={[
+            ['mm', 'Millimetres'],
+            ['in', 'Inches'],
+          ]}
+          onChange={units.setUnits}
+        />
+        <p className={styles.controlNote}>
+          Inches apply to design sizes on this device. Printer settings, exports and share links
+          stay in millimetres.
+        </p>
         <label className={styles.projectNameField}>
           Project title
           <input

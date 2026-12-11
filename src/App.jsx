@@ -17,6 +17,7 @@ import { printWarnings } from './engine/geometry';
 import { useProject } from './project/useProject.js';
 import { useStudioWorker } from './workers/useStudioWorker.js';
 import { Slider, Select, Toggle } from './components/Controls';
+import { UnitsContext, useUnitPreference } from './editor/units.js';
 import LayoutPanel from './editor/LayoutPanel.jsx';
 import ShapePanel from './editor/ShapePanel.jsx';
 import PatternPanel from './editor/PatternPanel.jsx';
@@ -66,6 +67,7 @@ export default function App({ initialProject = null, linkError = null, beforeSwi
   const [fitToken, setFitToken] = useState(0);
   const [maximized, setMaximized] = useState(false);
   const [dialog, setDialog] = useState(false);
+  const [units, setUnits] = useUnitPreference();
   const [sharing, setSharing] = useState(null),
     [showLinkError, setShowLinkError] = useState(!!linkError);
   const shareRef = useRef(null);
@@ -136,6 +138,8 @@ export default function App({ initialProject = null, linkError = null, beforeSwi
       max={max}
       step={step}
       unit={unit}
+      // Design lengths follow the display unit; printer settings stay in mm like slicers.
+      length={unit === 'mm' && group !== 'print'}
       onChange={set(group, key)}
       beginEdit={beginEdit}
       endEdit={endEdit}
@@ -157,6 +161,7 @@ export default function App({ initialProject = null, linkError = null, beforeSwi
     project,
     controls: { set, slider, select, toggle },
     actions: { update, replace, randomize, beginEdit, endEdit, importStencil, size },
+    units: { units, setUnits },
   };
   const loadStudy = (preset) => {
     discardPendingImport();
@@ -170,163 +175,165 @@ export default function App({ initialProject = null, linkError = null, beforeSwi
   };
   if (loadingProject) return <p role="status">Opening local project…</p>;
   return (
-    <div className={styles.appShell}>
-      <EditorHeader
-        mobile={mobile}
-        saveState={saveState}
-        initialProject={initialProject}
-        project={project}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        undo={undo}
-        redo={redo}
-        fileRef={fileRef}
-        importFile={importFile}
-        shareRef={shareRef}
-        openShare={openShare}
-        exportRef={exportRef}
-        setDialog={setDialog}
-        menuRef={menuRef}
-        setMobile={setMobile}
-      />
-      <EditorNotices
-        showLinkError={showLinkError}
-        linkError={linkError}
-        setShowLinkError={setShowLinkError}
-        recovery={recovery}
-        resumeAutosave={resumeAutosave}
-        validationError={validationError}
-        clearValidation={clearValidation}
-        importError={importError}
-        setImportError={setImportError}
-        error={error}
-        clearError={clearError}
-        retry={retry}
-      />
-      {!dialog && exportError && (
-        <div role="alert">
-          {exportError}{' '}
-          <button type="button" onClick={clearExportError}>
-            Dismiss export error
-          </button>
-        </div>
-      )}
-      <main className={styles.workspace}>
-        <aside
-          id="design-sidebar"
-          ref={drawerRef}
-          className={`${styles.sidebar} ${mobile ? styles.isOpen : ''}`}
-          aria-label="Design controls"
-        >
-          <div className={styles.sidebarTitle}>
-            <button
-              type="button"
-              className={[styles.iconButton, styles.mobileClose].join(' ')}
-              aria-label="Close controls"
-              onClick={closeControls}
-            >
-              <X size={19} />
+    <UnitsContext.Provider value={units}>
+      <div className={styles.appShell}>
+        <EditorHeader
+          mobile={mobile}
+          saveState={saveState}
+          initialProject={initialProject}
+          project={project}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          undo={undo}
+          redo={redo}
+          fileRef={fileRef}
+          importFile={importFile}
+          shareRef={shareRef}
+          openShare={openShare}
+          exportRef={exportRef}
+          setDialog={setDialog}
+          menuRef={menuRef}
+          setMobile={setMobile}
+        />
+        <EditorNotices
+          showLinkError={showLinkError}
+          linkError={linkError}
+          setShowLinkError={setShowLinkError}
+          recovery={recovery}
+          resumeAutosave={resumeAutosave}
+          validationError={validationError}
+          clearValidation={clearValidation}
+          importError={importError}
+          setImportError={setImportError}
+          error={error}
+          clearError={clearError}
+          retry={retry}
+        />
+        {!dialog && exportError && (
+          <div role="alert">
+            {exportError}{' '}
+            <button type="button" onClick={clearExportError}>
+              Dismiss export error
             </button>
-            <div>
-              <h1>Design</h1>
+          </div>
+        )}
+        <main className={styles.workspace}>
+          <aside
+            id="design-sidebar"
+            ref={drawerRef}
+            className={`${styles.sidebar} ${mobile ? styles.isOpen : ''}`}
+            aria-label="Design controls"
+          >
+            <div className={styles.sidebarTitle}>
               <button
                 type="button"
-                className={styles.randomDesign}
-                onClick={() => randomize('all')}
+                className={[styles.iconButton, styles.mobileClose].join(' ')}
+                aria-label="Close controls"
+                onClick={closeControls}
               >
-                <Dices size={16} /> Randomize design
+                <X size={19} />
               </button>
-            </div>
-          </div>
-          <div className={styles.presetBlock}>
-            <div className={styles.blockHeading}>
-              <span>Presets</span>
-              <span>{PRESETS.length} designs</span>
-            </div>
-            <Select
-              label="Study collection"
-              value={collection}
-              options={CATEGORIES}
-              onChange={setCollection}
-            />
-            <div className={styles.presets}>
-              {studies.map((preset) => (
+              <div>
+                <h1>Design</h1>
                 <button
                   type="button"
-                  className={styles.preset}
-                  key={preset.id}
-                  title={preset.description}
-                  onClick={() => loadStudy(preset)}
+                  className={styles.randomDesign}
+                  onClick={() => randomize('all')}
                 >
-                  <StudyArt project={preset.project} />
-                  <span>{preset.name}</span>
+                  <Dices size={16} /> Randomize design
                 </button>
-              ))}
+              </div>
             </div>
-          </div>
-          <LayoutPanel {...panels} />
-          <ShapePanel {...panels} />
-          <PatternPanel {...panels} />
-          <PalettePanel {...panels} />
-          <ProjectSettings {...panels} />
-        </aside>
-        <SidebarResize />
-        {mobile && (
-          <button
-            type="button"
-            className={styles.mobileScrim}
-            aria-label="Dismiss controls backdrop"
-            tabIndex={-1}
-            onClick={closeControls}
+            <div className={styles.presetBlock}>
+              <div className={styles.blockHeading}>
+                <span>Presets</span>
+                <span>{PRESETS.length} designs</span>
+              </div>
+              <Select
+                label="Study collection"
+                value={collection}
+                options={CATEGORIES}
+                onChange={setCollection}
+              />
+              <div className={styles.presets}>
+                {studies.map((preset) => (
+                  <button
+                    type="button"
+                    className={styles.preset}
+                    key={preset.id}
+                    title={preset.description}
+                    onClick={() => loadStudy(preset)}
+                  >
+                    <StudyArt project={preset.project} />
+                    <span>{preset.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <LayoutPanel {...panels} />
+            <ShapePanel {...panels} />
+            <PatternPanel {...panels} />
+            <PalettePanel {...panels} />
+            <ProjectSettings {...panels} />
+          </aside>
+          <SidebarResize />
+          {mobile && (
+            <button
+              type="button"
+              className={styles.mobileScrim}
+              aria-label="Dismiss controls backdrop"
+              tabIndex={-1}
+              onClick={closeControls}
+            />
+          )}
+          <PreviewStage
+            mobile={mobile}
+            maximized={maximized}
+            setMaximized={setMaximized}
+            viewportRef={viewportRef}
+            rendererReady={rendererReady}
+            rendererUnavailable={rendererUnavailable}
+            project={project}
+            panel={panel}
+            setSelectedId={setSelectedId}
+            selected={selected}
+            cameraMode={cameraMode}
+            setCameraMode={setCameraMode}
+            fitToken={fitToken}
+            setFitToken={setFitToken}
+            size={size}
+            busy={busy}
+            error={error}
+            warnings={warnings}
+            selectedColor={selectedColor}
+            dismissSelection={dismissSelection}
+            canExport={canExport}
+            exportPart={exportPart}
+            job={job}
+            inspectRef={inspectRef}
+            canCapture={canCapture}
+            initialProject={initialProject}
+            update={update}
+          />
+        </main>
+        {sharing && <ShareDialog {...sharing} onClose={closeShare} />}
+        {dialog && (
+          <ExportDialog
+            closeDialog={closeDialog}
+            size={size}
+            printer={printer}
+            panel={panel}
+            canExport={canExport}
+            job={job}
+            exportPackage={exportPackage}
+            exportWarnings={exportWarnings}
+            project={project}
+            exportPlates={exportPlates}
+            error={exportError || error}
+            cancelExport={cancelExport}
           />
         )}
-        <PreviewStage
-          mobile={mobile}
-          maximized={maximized}
-          setMaximized={setMaximized}
-          viewportRef={viewportRef}
-          rendererReady={rendererReady}
-          rendererUnavailable={rendererUnavailable}
-          project={project}
-          panel={panel}
-          setSelectedId={setSelectedId}
-          selected={selected}
-          cameraMode={cameraMode}
-          setCameraMode={setCameraMode}
-          fitToken={fitToken}
-          setFitToken={setFitToken}
-          size={size}
-          busy={busy}
-          error={error}
-          warnings={warnings}
-          selectedColor={selectedColor}
-          dismissSelection={dismissSelection}
-          canExport={canExport}
-          exportPart={exportPart}
-          job={job}
-          inspectRef={inspectRef}
-          canCapture={canCapture}
-          initialProject={initialProject}
-          update={update}
-        />
-      </main>
-      {sharing && <ShareDialog {...sharing} onClose={closeShare} />}
-      {dialog && (
-        <ExportDialog
-          closeDialog={closeDialog}
-          size={size}
-          printer={printer}
-          panel={panel}
-          canExport={canExport}
-          job={job}
-          exportPackage={exportPackage}
-          exportWarnings={exportWarnings}
-          project={project}
-          exportPlates={exportPlates}
-          error={exportError || error}
-          cancelExport={cancelExport}
-        />
-      )}
-    </div>
+      </div>
+    </UnitsContext.Provider>
   );
 }

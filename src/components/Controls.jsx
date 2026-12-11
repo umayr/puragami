@@ -1,6 +1,7 @@
 import styles from '../editor/Editor.module.css';
 import { useId, useState } from 'react';
 import { Dices } from 'lucide-react';
+import { lengthControl, useUnits } from '../editor/units.js';
 
 export function Section({ title, children, defaultOpen = true, onReset, onRandomize }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -49,13 +50,31 @@ export function Section({ title, children, defaultOpen = true, onReset, onRandom
     </details>
   );
 }
-export function Slider({ label, value, min, max, step = 1, unit, onChange, beginEdit, endEdit }) {
+export function Slider({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  unit,
+  length = false,
+  onChange,
+  beginEdit,
+  endEdit,
+}) {
   const id = useId();
+  const units = useUnits();
   const [draft, setDraft] = useState(null);
+  // Length controls show inches when chosen; the range input and project stay in mm.
+  const shown = length
+    ? lengthControl({ value, min, max, step }, units)
+    : { value, min, max, step, unit, toMm: (v) => v };
   const commit = (event) => {
     const raw = event.currentTarget.value;
     if (raw.trim() === '' || !Number.isFinite(Number(raw))) onChange(NaN);
-    else onChange(Number(raw));
+    // Leaving an unedited field must not round-trip the stored millimetres.
+    else if (raw === String(shown.value)) onChange(value);
+    else onChange(shown.toMm(Number(raw)));
     setDraft(null);
     endEdit?.();
   };
@@ -67,23 +86,23 @@ export function Slider({ label, value, min, max, step = 1, unit, onChange, begin
           <input
             aria-label={`${label} value`}
             type="number"
-            min={min}
-            max={max}
-            step={step}
-            value={draft ?? String(value)}
+            min={shown.min}
+            max={shown.max}
+            step={shown.step}
+            value={draft ?? String(shown.value)}
             onChange={(event) => {
               const raw = event.target.value;
               setDraft(raw);
               if (
                 raw !== '' &&
                 Number.isFinite(Number(raw)) &&
-                Number(raw) >= min &&
-                Number(raw) <= max
+                Number(raw) >= shown.min &&
+                Number(raw) <= shown.max
               )
-                onChange(Number(raw));
+                onChange(shown.toMm(Number(raw)));
             }}
             onFocus={() => {
-              setDraft(String(value));
+              setDraft(String(shown.value));
               beginEdit?.();
             }}
             onBlur={commit}
@@ -91,7 +110,7 @@ export function Slider({ label, value, min, max, step = 1, unit, onChange, begin
               if (event.key === 'Enter') event.currentTarget.blur();
             }}
           />
-          {unit && <span>{unit}</span>}
+          {shown.unit && <span>{shown.unit}</span>}
         </span>
       </div>
       <input
