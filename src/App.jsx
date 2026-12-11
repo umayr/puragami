@@ -16,7 +16,7 @@ import { randomizeProject } from './engine/randomize.js';
 import { printWarnings } from './engine/geometry';
 import { useProject } from './project/useProject.js';
 import { useStudioWorker } from './workers/useStudioWorker.js';
-import { Slider, Select, Toggle } from './components/Controls';
+import { SectionGroup, Slider, Select, Toggle } from './components/Controls';
 import { UnitsContext, useUnitPreference } from './editor/units.js';
 import FirstRunGuide from './editor/FirstRunGuide.jsx';
 import LayoutPanel from './editor/LayoutPanel.jsx';
@@ -272,11 +272,13 @@ export default function App({ initialProject = null, linkError = null, beforeSwi
                 ))}
               </div>
             </div>
-            <LayoutPanel {...panels} />
-            <ShapePanel {...panels} />
-            <PatternPanel {...panels} />
-            <PalettePanel {...panels} />
-            <ProjectSettings {...panels} />
+            <SectionGroup initial="Layout">
+              <LayoutPanel {...panels} />
+              <ShapePanel {...panels} />
+              <PatternPanel {...panels} />
+              <PalettePanel {...panels} />
+              <ProjectSettings {...panels} />
+            </SectionGroup>
           </aside>
           <SidebarResize />
           {mobile && (

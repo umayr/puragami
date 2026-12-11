@@ -13,8 +13,10 @@ for (const [chunk, name] of [
     await page.goto('/');
     await openSection(page, 'Project settings');
     await page.getByLabel('Project title').fill('Still editable');
-    if (chunk === 'FilamentPicker')
+    if (chunk === 'FilamentPicker') {
+      await openSection(page, 'Palette');
       await page.getByRole('button', { name: 'Match filament colours' }).click();
+    }
     if (chunk === 'PlateExport')
       await page.getByRole('button', { name: 'Export parts', exact: true }).click();
     await expect(page.getByRole('alert').filter({ hasText: `${name} unavailable` })).toBeVisible();
@@ -224,6 +226,7 @@ test('two open spool libraries preserve concurrent additions and a stale removal
     [other, 'Amber'],
   ]) {
     await tab.goto('/');
+    await openSection(tab, 'Palette');
     await tab.getByRole('button', { name: 'Match filament colours' }).click();
     await tab.getByLabel('Filament source').selectOption('own');
     await tab.getByText('Manage my spools (1)').click();
@@ -257,6 +260,7 @@ test('two open spool libraries preserve concurrent additions and a stale removal
 
 test('changing current palette hides stale spool suggestions', async ({ page }) => {
   await page.goto('/');
+  await openSection(page, 'Palette');
   await page.getByRole('button', { name: 'Match filament colours' }).click();
   await page.getByRole('button', { name: 'Suggest palette' }).click();
   await expect(page.getByRole('button', { name: 'Apply suggested colours' })).toBeVisible();

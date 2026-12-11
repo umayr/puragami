@@ -10,7 +10,16 @@ export async function openSection(page, name) {
   if ((await summary.locator('..').getAttribute('open')) === null) await summary.click();
 }
 
+// The sidebar keeps one section open; reveal a control's section before using it.
+export async function reveal(locator) {
+  await locator.first().evaluate((el) => {
+    const section = el.closest('details');
+    if (section && !section.open) section.querySelector('summary').click();
+  });
+}
+
 export async function setNumber(page, label, value) {
+  await reveal(page.locator(`input[aria-label="${label} value"]`));
   const input = page.getByRole('spinbutton', { name: `${label} value`, exact: true });
   await input.fill(String(value));
   await input.press('Tab');
