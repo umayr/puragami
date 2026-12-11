@@ -204,6 +204,10 @@ function validatePrint(pr, { legacy }) {
     spacing: number(basePrint.spacing, 'Part spacing', 0.5, 30),
     nozzle: number(basePrint.nozzle, 'Nozzle diameter', 0.2, 1.2),
     engrave: flag(basePrint.engrave, 'Engrave IDs'),
+    // Added after schema 6; older files and links default to no pockets.
+    magnets: flag(basePrint.magnets ?? false, 'Magnet pockets'),
+    magnetDiameter: number(basePrint.magnetDiameter ?? 6, 'Magnet diameter', 2, 20),
+    magnetDepth: number(basePrint.magnetDepth ?? 2, 'Magnet thickness', 0.5, 10),
   };
   return validatedPrint;
 }
