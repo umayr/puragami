@@ -1,13 +1,15 @@
 import styles from './Editor.module.css';
 import { X } from 'lucide-react';
-import { lazy, useEffect, useRef } from 'react';
+import { lazy, useEffect, useMemo, useRef } from 'react';
 import OptionalFeature from '../components/OptionalFeature.jsx';
+import { printEstimate } from '../engine/estimates.js';
 const PlateExport = lazy(() => import('../components/PlateExport.jsx'));
 
 export default function ExportDialog({
   closeDialog,
   size,
   printer,
+  panel,
   canExport,
   job,
   exportPackage,
@@ -22,6 +24,11 @@ export default function ExportDialog({
     if (!dialog.current.open) dialog.current.showModal();
   }, []);
   const close = () => dialog.current.close();
+  // Only estimate from a panel that matches the current geometry.
+  const estimate = useMemo(
+    () => (canExport && panel?.tiles?.length ? printEstimate(project, panel) : null),
+    [canExport, panel, project],
+  );
   return (
     <dialog
       ref={dialog}
@@ -60,6 +67,7 @@ export default function ExportDialog({
           </strong>
         </div>
       </div>
+      {estimate && <PrintEstimate estimate={estimate} />}
       <p>
         <strong>Parts ZIP:</strong> individual STL files, project JSON and both assembly maps.{' '}
         {project.print.engrave
@@ -111,5 +119,42 @@ export default function ExportDialog({
         )}
       </div>
     </dialog>
+  );
+}
+
+const grams = (g) =>
+  g >= 1000 ? `${(g / 1000).toFixed(g >= 10000 ? 1 : 2)} kg` : `${Math.round(g)} g`;
+const hours = (h) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : `${Math.round(h)} h`);
+
+function PrintEstimate({ estimate: { colours, total, simplified } }) {
+  return (
+    <section className={styles.estimate} aria-label="Filament estimate">
+      <p className={styles.estimateTotal}>
+        <strong>
+          ≈ {grams(total.grams)} · {Math.round(total.metres).toLocaleString()} m · ~
+          {hours(total.hours)} printing
+        </strong>
+        <span>up to {grams(total.solidGrams)} if printed solid</span>
+      </p>
+      {colours.length > 1 && (
+        <ul>
+          {colours.map((c) => (
+            <li key={c.index}>
+              <span className={styles.estimateSwatch} style={{ background: c.color }} />
+              Colour {c.index + 1}
+              <span>
+                {c.parts} part{c.parts !== 1 ? 's' : ''} · ≈ {grams(c.grams)} ·{' '}
+                {Math.round(c.metres).toLocaleString()} m
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className={styles.estimateNote}>
+        Rough guide for PLA, 1.75 mm filament, two walls and 15% infill
+        {simplified ? ', from simplified preview geometry' : ''}. Your slicer&apos;s figures are
+        authoritative.
+      </p>
+    </section>
   );
 }
