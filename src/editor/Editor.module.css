@@ -996,3 +996,58 @@
     border-top: 1px solid #eee7dd;
   }
 }
+
+.estimate {
+  margin-top: 14px;
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+  color: #5f554b;
+}
+
+.estimate p {
+  margin: 0;
+}
+
+.estimateTotal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.estimateTotal strong {
+  color: #302d29;
+}
+
+.estimateTotal span,
+.estimateNote {
+  font-size: 11px;
+  color: #6f6559;
+}
+
+.estimate ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.estimate li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.estimate li > span:last-child {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.estimateSwatch {
+  width: 12px;
+  height: 12px;
+  border: 1px solid #0003;
+  flex: none;
+}

@@ -18,6 +18,12 @@ test('optional native mixed plates use template filaments and download individua
   await expect(page.getByText('4 parts', { exact: true })).toBeVisible();
   await ready(page);
   await page.getByRole('button', { name: 'Export parts', exact: true }).click();
+  const estimate = page.getByRole('region', { name: 'Filament estimate' });
+  await expect(estimate).toContainText(/≈ \d+ g · \d+ m · ~\d+ (min|h) printing/);
+  await expect(estimate.getByRole('listitem')).toHaveText([
+    /Colour 1\s*2 parts · ≈ \d+ g/,
+    /Colour 2\s*2 parts · ≈ \d+ g/,
+  ]);
   const format = page.getByLabel('Plate format', { exact: true });
   await expect(format).toHaveValue('portable');
   await page.getByLabel('Group plates', { exact: true }).selectOption('row');

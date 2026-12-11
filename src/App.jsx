@@ -316,6 +316,7 @@ export default function App({ initialProject = null, linkError = null, beforeSwi
           closeDialog={closeDialog}
           size={size}
           printer={printer}
+          panel={panel}
           canExport={canExport}
           job={job}
           exportPackage={exportPackage}
