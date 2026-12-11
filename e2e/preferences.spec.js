@@ -31,3 +31,14 @@ test('inches change displayed design sizes only and persist on this device', asy
   await ready(page);
   await expect(page.getByLabel('Design measurements')).toContainText('30.75 × 30.75 in');
 });
+
+test('first-run guide explains the workflow once per device', async ({ page }) => {
+  await page.goto('/');
+  const guide = page.getByRole('region', { name: 'How Puragami works' });
+  await expect(guide.getByRole('listitem')).toHaveCount(4);
+  await guide.getByRole('button', { name: 'Got it' }).click();
+  await expect(guide).toHaveCount(0);
+  await page.reload();
+  await ready(page);
+  await expect(page.getByRole('region', { name: 'How Puragami works' })).toHaveCount(0);
+});

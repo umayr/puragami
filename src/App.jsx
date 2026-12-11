@@ -18,6 +18,7 @@ import { useProject } from './project/useProject.js';
 import { useStudioWorker } from './workers/useStudioWorker.js';
 import { Slider, Select, Toggle } from './components/Controls';
 import { UnitsContext, useUnitPreference } from './editor/units.js';
+import FirstRunGuide from './editor/FirstRunGuide.jsx';
 import LayoutPanel from './editor/LayoutPanel.jsx';
 import ShapePanel from './editor/ShapePanel.jsx';
 import PatternPanel from './editor/PatternPanel.jsx';
@@ -217,6 +218,7 @@ export default function App({ initialProject = null, linkError = null, beforeSwi
             </button>
           </div>
         )}
+        <FirstRunGuide />
         <main className={styles.workspace}>
           <aside
             id="design-sidebar"
