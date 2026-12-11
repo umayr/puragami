@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { lazy } from 'react';
 import OptionalFeature from '../components/OptionalFeature.jsx';
-import { formatMeasure as fmt } from './design.js';
+import { formatLength, formatSize, useUnits } from './units.js';
 const Viewport = lazy(() => import('../Viewport.jsx'));
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
@@ -46,6 +46,7 @@ export default function PreviewStage({
   initialProject,
   update,
 }) {
+  const units = useUnits();
   return (
     <div className={featureStyles.stageColumn} inert={mobile ? true : undefined}>
       <div className={`${featureStyles.canvas} ${maximized ? featureStyles.canvasMaximized : ''}`}>
@@ -74,10 +75,8 @@ export default function PreviewStage({
 
         <div className={featureStyles.canvasHud}>
           <div className={featureStyles.canvasSummary} aria-label="Design measurements">
-            <span title="Assembly dimensions">
-              {fmt(size.width)} × {fmt(size.height)} mm
-            </span>
-            <span title="Maximum depth">{fmt(size.depth)} mm deep</span>
+            <span title="Assembly dimensions">{formatSize(size.width, size.height, units)}</span>
+            <span title="Maximum depth">{formatLength(size.depth, units)} deep</span>
             <span
               title={
                 size.count > 2500 ? 'Large previews and exports may take longer.' : 'Part count'
@@ -136,7 +135,8 @@ export default function PreviewStage({
               </button>
             </div>
             <p>
-              {fmt(selected.height)} mm high · Row {selected.row + 1}, column {selected.column + 1}
+              {formatLength(selected.height, units)} high · Row {selected.row + 1}, column{' '}
+              {selected.column + 1}
             </p>
             <p className={featureStyles.partEngraving}>
               ID {String(selected.row + 1).padStart(3, '0')}

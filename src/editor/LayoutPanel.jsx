@@ -1,11 +1,13 @@
 import styles from './Editor.module.css';
 import { Section, Select } from '../components/Controls.jsx';
 import { createDefaultProject, FOOTPRINTS, minimumGap, SILHOUETTES } from '../engine/project.js';
-import { formatMeasure as fmt, changeFootprint } from './design.js';
+import { changeFootprint } from './design.js';
+import { formatSize, useUnits } from './units.js';
 
 export default function LayoutPanel({ project, controls, actions }) {
   const { slider, select, toggle } = controls;
   const { randomize, replace, update, importStencil, size } = actions;
+  const units = useUnits();
   return (
     <Section
       title="Layout"
@@ -64,9 +66,7 @@ export default function LayoutPanel({ project, controls, actions }) {
       )}
       <div className={styles.measurement}>
         {project.layout.silhouette === 'full' ? 'Overall size' : 'Grid envelope'}{' '}
-        <strong>
-          {fmt(size.width)} × {fmt(size.height)} mm
-        </strong>
+        <strong>{formatSize(size.width, size.height, units)}</strong>
       </div>
     </Section>
   );
