@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { lazy, useEffect, useMemo, useRef } from 'react';
 import OptionalFeature from '../components/OptionalFeature.jsx';
 import { printEstimate } from '../engine/estimates.js';
+import { magnetBaseThickness } from '../engine/magnets.js';
 const PlateExport = lazy(() => import('../components/PlateExport.jsx'));
 
 export default function ExportDialog({
@@ -73,6 +74,10 @@ export default function ExportDialog({
         {project.print.engrave
           ? 'Rear IDs are recessed where the base and nozzle allow.'
           : 'Rear engraving is off; label parts as you remove them.'}
+        {project.print.magnets &&
+          (project.shape.baseThickness >= magnetBaseThickness(project.print.magnetDepth)
+            ? ` Each part gets a ${project.print.magnetDiameter} × ${project.print.magnetDepth} mm magnet pocket where it fits.`
+            : ` Magnet pockets need a ${magnetBaseThickness(project.print.magnetDepth)} mm base; thinner parts are exported without one.`)}
       </p>
       <button
         type="button"

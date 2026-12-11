@@ -1,5 +1,10 @@
 import { ShapeUtils, Vector2 } from 'three';
 import { validateMesh } from '../engine/geometry.js';
+import {
+  MAGNET_CLEARANCE,
+  MAGNET_DEPTH_CLEARANCE,
+  magnetBaseThickness,
+} from '../engine/magnets.js';
 
 // Seven-segment strokes are separated at their ends so every recess is independent.
 const DIGITS = [
@@ -16,10 +21,43 @@ const DIGITS = [
 ];
 const cross = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 
-export function engraveBack(tile, project) {
-  const text = `${String(tile.row + 1).padStart(3, '0')}${String(tile.column + 1).padStart(3, '0')}`;
-  const fallback = (reason) => ({ positions: tile.positions, marked: false, reason, text });
-  if (!project.print?.engrave) return fallback('Engraving disabled');
+function rearRing(tile) {
+  const original = tile.bottom;
+  if (
+    !Array.isArray(original) ||
+    original.length < 3 ||
+    !original.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
+  )
+    return { reason: 'Invalid bottom ring' };
+  // Keep the original boundary vertices: side faces may use collinear points.
+  const ring = original.map((p) => ({ x: Math.fround(p.x), y: Math.fround(p.y) }));
+  const eps = 1e-7;
+  if (
+    ring.some(
+      (p, i) =>
+        Math.hypot(p.x - ring[(i + 1) % ring.length].x, p.y - ring[(i + 1) % ring.length].y) < eps,
+    )
+  )
+    return { reason: 'Duplicate bottom boundary vertices' };
+  let area = 0;
+  for (let i = 0; i < ring.length; i++)
+    area += ring[i].x * ring[(i + 1) % ring.length].y - ring[(i + 1) % ring.length].x * ring[i].y;
+  if (
+    area <= eps ||
+    ring.some((p, i) => cross(p, ring[(i + 1) % ring.length], ring[(i + 2) % ring.length]) < -eps)
+  )
+    return { reason: 'Bottom ring is not counterclockwise convex' };
+  const minX = Math.min(...ring.map((p) => p.x)),
+    maxX = Math.max(...ring.map((p) => p.x));
+  const minY = Math.min(...ring.map((p) => p.y)),
+    maxY = Math.max(...ring.map((p) => p.y));
+  const cx = (minX + maxX) / 2,
+    cy = (minY + maxY) / 2;
+  return { original, ring, eps, cx, cy, minX, maxX, minY, maxY };
+}
+
+function labelHoles(tile, project, text, { ring, cx, cy, minX, maxX }) {
+  const fallback = (reason) => ({ reason });
   if (tile.perforated)
     return fallback('Through-pores leave no continuous surface for rear engraving');
   if (
@@ -44,37 +82,6 @@ export function engraveBack(tile, project) {
   const depth = Math.min(0.6, thickness / 3);
   if (size < 20 || nozzle > 0.6 || thickness - depth < 0.9 || depth < 0.3)
     return fallback('Tile, nozzle or base thickness is unsuitable for engraving');
-  const original = tile.bottom;
-  if (
-    !Array.isArray(original) ||
-    original.length < 3 ||
-    !original.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
-  )
-    return fallback('Invalid bottom ring');
-  // Keep the original boundary vertices: side faces may use collinear points.
-  const ring = original.map((p) => ({ x: Math.fround(p.x), y: Math.fround(p.y) }));
-  const eps = 1e-7;
-  if (
-    ring.some(
-      (p, i) =>
-        Math.hypot(p.x - ring[(i + 1) % ring.length].x, p.y - ring[(i + 1) % ring.length].y) < eps,
-    )
-  )
-    return fallback('Duplicate bottom boundary vertices');
-  let area = 0;
-  for (let i = 0; i < ring.length; i++)
-    area += ring[i].x * ring[(i + 1) % ring.length].y - ring[(i + 1) % ring.length].x * ring[i].y;
-  if (
-    area <= eps ||
-    ring.some((p, i) => cross(p, ring[(i + 1) % ring.length], ring[(i + 2) % ring.length]) < -eps)
-  )
-    return fallback('Bottom ring is not counterclockwise convex');
-  const minX = Math.min(...ring.map((p) => p.x)),
-    maxX = Math.max(...ring.map((p) => p.x));
-  const minY = Math.min(...ring.map((p) => p.y)),
-    maxY = Math.max(...ring.map((p) => p.y));
-  const cx = (minX + maxX) / 2,
-    cy = (minY + maxY) / 2;
   // Derive clearances from the actual segment rectangles. The narrowest
   // web is either between neighbouring digits or diagonal to a stroke end.
   const w = 3,
@@ -135,13 +142,117 @@ export function engraveBack(tile, project) {
         if (cross(a, b, p) < margin * Math.hypot(b.x - a.x, b.y - a.y))
           return fallback('Insufficient bottom area for label and margin');
       }
+  return { holes: holes.map((pts) => ({ pts, depth })) };
+}
+
+// Offsets on a 0.25 mm grid, nearest first. Most parts share a size, so cache them.
+const offsetCache = new Map();
+function nearestOffsets(reach) {
+  const key = Math.ceil(reach * 4);
+  if (!offsetCache.has(key)) {
+    const step = 0.25,
+      limit = key * step,
+      list = [];
+    for (let dx = -limit; dx <= limit + 1e-9; dx += step)
+      for (let dy = -limit; dy <= limit + 1e-9; dy += step) list.push([dx, dy, dx * dx + dy * dy]);
+    offsetCache.set(
+      key,
+      list.sort((u, v) => u[2] - v[2]),
+    );
+  }
+  return offsetCache.get(key);
+}
+
+// A round pocket as near the centre as possible, clear of the edges and the ID label.
+function magnetHole(tile, project, { ring, cx, cy, minX, maxX, minY, maxY }, avoid) {
+  const { nozzle, magnetDiameter, magnetDepth } = project.print;
+  if (tile.perforated) return { reason: 'Through-pores leave no solid base for a magnet pocket' };
+  const thickness = tile.baseThickness ?? project.shape?.baseThickness,
+    depth = magnetDepth + MAGNET_DEPTH_CLEARANCE;
+  if (!(thickness >= magnetBaseThickness(magnetDepth)))
+    return {
+      reason: `Base is too thin for ${magnetDepth} mm magnets (needs ${magnetBaseThickness(magnetDepth)} mm)`,
+    };
+  const r = magnetDiameter / 2 + MAGNET_CLEARANCE,
+    margin = Math.max(nozzle, 0.45) * 2;
+  const edges = ring.map((a, i) => {
+    const b = ring[(i + 1) % ring.length],
+      length = Math.hypot(b.x - a.x, b.y - a.y);
+    return { a, b, length };
+  });
+  const box = avoid.length
+    ? avoid.reduce(
+        (acc, p) => ({
+          x1: Math.min(acc.x1, p.x),
+          x2: Math.max(acc.x2, p.x),
+          y1: Math.min(acc.y1, p.y),
+          y2: Math.max(acc.y2, p.y),
+        }),
+        { x1: Infinity, x2: -Infinity, y1: Infinity, y2: -Infinity },
+      )
+    : null;
+  const fits = (x, y) =>
+    edges.every(({ a, b, length }) => cross(a, b, { x, y }) >= (r + margin) * length) &&
+    (!box ||
+      x + r + margin < box.x1 ||
+      x - r - margin > box.x2 ||
+      y + r + margin < box.y1 ||
+      y - r - margin > box.y2);
+  const found = nearestOffsets(Math.hypot(maxX - minX, maxY - minY) / 2).find(([dx, dy]) =>
+    fits(cx + dx, cy + dy),
+  );
+  if (!found) return { reason: 'No room for a magnet pocket beside the edges and ID label' };
+  const [x, y] = [cx + found[0], cy + found[1]],
+    sides = 32;
+  const pts = Array.from({ length: sides }, (_, i) => {
+    const angle = (2 * Math.PI * i) / sides;
+    return { x: Math.fround(x + r * Math.cos(angle)), y: Math.fround(y + r * Math.sin(angle)) };
+  });
+  return { holes: [{ pts, depth }] };
+}
+
+/**
+ * Cut the optional rear features into a tile's flat bottom: the recessed six-digit ID
+ * and an optional magnet pocket. Each feature degrades independently with a reason;
+ * the result always contains a valid closed mesh.
+ */
+export function rearFeatures(tile, project) {
+  const text = `${String(tile.row + 1).padStart(3, '0')}${String(tile.column + 1).padStart(3, '0')}`;
+  const engrave = Boolean(project.print?.engrave),
+    magnets = Boolean(project.print?.magnets);
+  const unchanged = (labelReason, magnetReason) => ({
+    positions: tile.positions,
+    marked: false,
+    reason: labelReason,
+    text,
+    magnet: { placed: false, reason: magnetReason },
+  });
+  if (!engrave && !magnets) return unchanged('Engraving disabled', 'Magnet pockets disabled');
+  const context = rearRing(tile);
+  if (context.reason) return unchanged(context.reason, context.reason);
+  const label = engrave
+    ? labelHoles(tile, project, text, context)
+    : { reason: 'Engraving disabled' };
+  const magnet = magnets
+    ? magnetHole(
+        tile,
+        project,
+        context,
+        (label.holes ?? []).flatMap((h) => h.pts),
+      )
+    : { reason: 'Magnet pockets disabled' };
+  const holes = [...(label.holes ?? []), ...(magnet.holes ?? [])];
+  if (!holes.length) return unchanged(label.reason, magnet.reason);
+  const fail = (reason) =>
+    unchanged(label.holes ? reason : label.reason, magnet.holes ? reason : magnet.reason);
+  const { original, ring, eps } = context;
   try {
     // ShapeUtils expects an outer contour and holes; orient explicitly for stable indexing.
     const outer = ring.map((p) => new Vector2(p.x, p.y));
-    const contours = holes.map((h) => h.map((p) => new Vector2(p.x, p.y)));
-    const vertices = [...ring, ...holes.flat()];
+    const contours = holes.map((h) => h.pts.map((p) => new Vector2(p.x, p.y)));
+    const vertices = [...ring, ...holes.flatMap((h) => h.pts)];
     const faces = ShapeUtils.triangulateShape(outer, contours);
-    if (!faces.length) return fallback('Bottom triangulation failed');
+    if (!faces.length) return fail('Bottom triangulation failed');
     const out = [];
     const tri = (a, b, c) => out.push(...a, ...b, ...c);
     const v = (p, z) => [p.x, p.y, z];
@@ -191,7 +302,7 @@ export function engraveBack(tile, project) {
         }
       }
     }
-    for (const hole of holes) {
+    for (const { pts: hole, depth } of holes) {
       let signed = 0;
       for (let i = 0; i < hole.length; i++)
         signed +=
@@ -207,7 +318,7 @@ export function engraveBack(tile, project) {
         hring.map((p) => new Vector2(p.x, p.y)),
         [],
       );
-      if (!floorFaces.length) return fallback('Recess floor triangulation failed');
+      if (!floorFaces.length) return fail('Recess floor triangulation failed');
       for (const f of floorFaces) {
         let [a, b, c] = f.map((i) => hring[i]);
         if (cross(a, b, c) > 0) [b, c] = [c, b];
@@ -217,10 +328,18 @@ export function engraveBack(tile, project) {
     out.push(...tile.positions.slice((original.length - 2) * 9));
     const positions = new Float32Array(out);
     const check = validateMesh(positions);
-    if (!check.valid)
-      return fallback(`Engraved mesh failed validation: ${check.errors.join('; ')}`);
-    return { positions, marked: true, text };
+    if (!check.valid) return fail(`Rear recesses failed validation: ${check.errors.join('; ')}`);
+    return {
+      positions,
+      marked: Boolean(label.holes),
+      text,
+      reason: label.reason,
+      magnet: magnet.holes ? { placed: true } : { placed: false, reason: magnet.reason },
+    };
   } catch {
-    return fallback('Engraving triangulation failed');
+    return fail('Rear recess triangulation failed');
   }
 }
+
+/** Backwards-compatible name: the engraved ID plus any enabled magnet pocket. */
+export const engraveBack = rearFeatures;

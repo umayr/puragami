@@ -90,6 +90,9 @@ export const printDefaults = {
   spacing: 3,
   nozzle: 0.4,
   engrave: true,
+  magnets: false,
+  magnetDiameter: 6,
+  magnetDepth: 2,
 };
 export const layoutDefaults = {
   rows: 20,

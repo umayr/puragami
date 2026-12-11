@@ -18,8 +18,8 @@ import { readNativeTemplate } from './nativeTemplate.js';
 function forPrinting(project, row, column) {
   const tile = generateTile(project, row, column, true),
     mark = engraveBack(tile, project);
-  // The engraving path verifies its new geometry before accepting it.
-  if (!mark.marked) {
+  // Rear recesses verify their new geometry before accepting it.
+  if (mark.positions === tile.positions) {
     const check = validateMesh(mark.positions);
     if (!check.valid) throw Error(`${tile.id}: ${check.errors.join('; ')}`);
   }
@@ -27,6 +27,7 @@ function forPrinting(project, row, column) {
     ...tile,
     positions: mark.positions,
     mark: { text: mark.text, marked: mark.marked, reason: mark.reason },
+    magnet: mark.magnet,
   };
 }
 function encodeTile(tile) {
@@ -124,7 +125,8 @@ export async function buildPackage(
       (w >= 20 || p.layout.footprint === 'organic') &&
       print.nozzle <= 0.6 &&
       (p.shape.paramVariation > 0 || p.shape.baseThickness >= 1.35);
-    const upperTriangleLimit = bodyTriangles + (possibleMark ? 570 : 0);
+    // A 32-sided magnet pocket adds walls, a floor and extra bottom triangles.
+    const upperTriangleLimit = bodyTriangles + (possibleMark ? 570 : 0) + (print.magnets ? 200 : 0);
     if (count * (84 + 50 * upperTriangleLimit + 5600) > limit)
       throw Error(
         'This design exceeds the export memory budget. Reduce the number of tiles or turn off engraving.',
@@ -160,6 +162,7 @@ export async function buildPackage(
     if (!packed) {
       part.filename = `parts/${tile.id}-colour${part.paletteIndex + 1}.stl`;
       part.mark = tile.mark;
+      if (p.print.magnets) part.magnet = tile.magnet;
       files[part.filename] = encodeTile(tile);
     }
     parts.push(part);
@@ -187,6 +190,7 @@ export async function buildPackage(
           );
         meshes.set(tile.id, { ...tile, paletteIndex: part.paletteIndex });
         part.mark = tile.mark;
+        if (p.print.magnets) part.magnet = tile.magnet;
         part.plate = plate.index;
         part.filename = filename;
         part.printOrigin = [entry.x + (print.originX ?? 0), entry.y + (print.originY ?? 0), 0];
@@ -241,6 +245,10 @@ export async function buildPackage(
   const printer =
     template?.printer ?? PRINTERS.find((item) => item.id === p.print.preset)?.name ?? 'Custom';
   const unmarked = parts.filter((part) => !part.mark.marked).length;
+  const pocketed = p.print.magnets ? parts.filter((part) => part.magnet?.placed).length : 0;
+  const magnetNote = p.print.magnets
+    ? ` Magnet pockets: ${pocketed} of ${parts.length} part(s) have a ${p.print.magnetDiameter} × ${p.print.magnetDepth} mm pocket for a disc magnet on the rear; check the fit on one test print first. Parts without a pocket list the reason in manifest.json.`
+    : '';
   files['project.json'] = strToU8(JSON.stringify(p, null, 2));
   files['manifest.json'] = strToU8(
     JSON.stringify({
@@ -250,6 +258,16 @@ export async function buildPackage(
       generatorVersion: p.generatorVersion,
       printer: { ...print, name: printer },
       unmarked,
+      ...(p.print.magnets
+        ? {
+            magnets: {
+              diameter: p.print.magnetDiameter,
+              thickness: p.print.magnetDepth,
+              placed: pocketed,
+              missing: parts.length - pocketed,
+            },
+          }
+        : {}),
       parts,
       ...(packed ? { plates, format, grouping } : {}),
     }),
@@ -257,7 +275,7 @@ export async function buildPackage(
   files['assembly.svg'] = strToU8(assemblySVG(p, parts));
   files['assembly-rear.svg'] = strToU8(assemblySVG(p, parts, { rear: true }));
   files['README.txt'] = strToU8(
-    `PURAGAMI — ${p.title}\n\nMillimetres throughout. Keep part IDs through printing and assembly. Recessed six-digit marks, when enabled and feasible, encode row then column (e.g. 001002 = R01-C02). The arrow points to local +Y. Match each mark and arrow to assembly-rear.svg with the back facing you and top up, or use assembly.svg for the front. ${unmarked} part(s) are unmarked; label them as they come off the plate using filenames/manifest and placement coordinates. Marks are not tested on physical hardware.\n\n${packed ? `${template ? 'Native ' + (template.vendor === 'bambu' ? 'Bambu Studio' : 'PrusaSlicer') + ' project' : 'Portable geometry-only 3MF'} for ${printer} (${print.bedX} × ${print.bedY} × ${print.bedZ} mm). ${template ? 'Each plate uses the supplied template settings. Confirm the configured filament slots against the actual spools before slicing.' : 'Open as geometry and assign the printer, profile and colours from the manifest yourself.'} Check keep-outs, purge/wipe-tower placement, brims, support and clearances in your slicer. No sliced toolpaths included.` : 'STL has no unit or colour fields. Import in mm. Colour assignments and local-to-assembly transforms are in the manifest.'}\n`,
+    `PURAGAMI — ${p.title}\n\nMillimetres throughout. Keep part IDs through printing and assembly. Recessed six-digit marks, when enabled and feasible, encode row then column (e.g. 001002 = R01-C02). The arrow points to local +Y. Match each mark and arrow to assembly-rear.svg with the back facing you and top up, or use assembly.svg for the front. ${unmarked} part(s) are unmarked; label them as they come off the plate using filenames/manifest and placement coordinates. Marks are not tested on physical hardware.${magnetNote}\n\n${packed ? `${template ? 'Native ' + (template.vendor === 'bambu' ? 'Bambu Studio' : 'PrusaSlicer') + ' project' : 'Portable geometry-only 3MF'} for ${printer} (${print.bedX} × ${print.bedY} × ${print.bedZ} mm). ${template ? 'Each plate uses the supplied template settings. Confirm the configured filament slots against the actual spools before slicing.' : 'Open as geometry and assign the printer, profile and colours from the manifest yourself.'} Check keep-outs, purge/wipe-tower placement, brims, support and clearances in your slicer. No sliced toolpaths included.` : 'STL has no unit or colour fields. Import in mm. Colour assignments and local-to-assembly transforms are in the manifest.'}\n`,
   );
   onProgress(0.95);
   await yieldOnce();
