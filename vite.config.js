@@ -71,19 +71,18 @@ export default defineConfig({
       exclude: ['src/**/*.test.js'],
       reporter: [['text', { maxCols: 130 }], 'html', 'json-summary', 'lcovonly'],
       thresholds: {
-        // Report UI and browser adapters too; Playwright verifies those separately.
-        statements: 72,
-        branches: 68,
-        functions: 67,
-        lines: 73,
-        'src/{engine/**/*.js,export/**/*.js,editor/design.js,preview/camera.js,project/{edits,storage,spoolStorage,useProject}.js,share.js}':
-          {
-            perFile: true,
-            statements: 80,
-            branches: 65,
-            functions: 65,
-            lines: 80,
-          },
+        // Every source file has unit tests; Playwright also covers browser behaviour.
+        statements: 95,
+        branches: 87,
+        functions: 96,
+        lines: 96,
+        'src/**/*.{js,jsx}': {
+          perFile: true,
+          statements: 80,
+          branches: 70,
+          functions: 80,
+          lines: 85,
+        },
       },
     },
   },

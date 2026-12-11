@@ -113,3 +113,28 @@ test('identifies text-editing targets', () => {
   expect(editsText(document.createElement('select'))).toBe(true);
   expect(editsText({ isContentEditable: true })).toBe(true);
 });
+
+test('preserves an unreadable stored project and blocks autosave until replaced', async () => {
+  await storedProject({ schemaVersion: 99, title: 'future' }, () => true, 0);
+  const { result } = await rendered();
+  expect(result.current.saveState).toBe('Autosave needs recovery');
+  expect(result.current.recovery).toMatchObject({ hasOriginal: true, raw: { title: 'future' } });
+  act(() => result.current.update(null, 'title', 'Fresh'));
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  expect((await storedProject()).value.title).toBe('future');
+  await act(() => result.current.resumeAutosave());
+  await wait(() => expect(result.current.saveState).toBe('Saved locally'));
+  expect((await storedProject()).value.title).toBe('Fresh');
+});
+
+test('flushes pending edits before switching designs', async () => {
+  const beforeSwitch = { current: null };
+  const hook = renderHook(() => useProject(null, beforeSwitch));
+  await wait(() => expect(hook.result.current.loadingProject).toBe(false));
+  act(() => hook.result.current.update(null, 'title', 'Unsaved yet'));
+  // The debounce has not fired; switching must save first and report success.
+  await act(async () => expect(await beforeSwitch.current()).toBe(true));
+  expect((await storedProject()).value.title).toBe('Unsaved yet');
+  hook.unmount();
+  expect(beforeSwitch.current).toBeNull();
+});

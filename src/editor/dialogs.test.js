@@ -9,6 +9,14 @@ import EditorNotices from './EditorNotices.jsx';
 import ExportDialog from './ExportDialog.jsx';
 
 beforeEach(() => {
+  // Plate options start a planning worker once their lazy chunk loads; keep it inert here.
+  vi.stubGlobal(
+    'Worker',
+    class {
+      postMessage() {}
+      terminate() {}
+    },
+  );
   // happy-dom lacks the modal API used by the native dialogs.
   HTMLDialogElement.prototype.showModal ??= function () {
     this.open = true;
@@ -37,6 +45,16 @@ describe('ShareDialog', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Link selected/));
     expect(writeText).toHaveBeenCalledWith('https://example.test/#design=v2.x');
     fireEvent.click(screen.getByRole('button', { name: 'Close share dialog' }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('closes on a backdrop click but not on clicks inside', () => {
+    const onClose = vi.fn();
+    render(h(ShareDialog, { url: 'https://example.test/', onClose }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(screen.getByText(/Anyone with the link/));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(dialog);
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -81,7 +99,12 @@ describe('ExportDialog', () => {
     expect(screen.getByText('Check the overhang.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Download package' }));
     expect(all.exportPackage).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Close export dialog' }));
+    // Clicks on the dialog's own content stay open; a click on the backdrop closes it.
+    const dialog = screen.getByRole('dialog', { name: 'Export parts' });
+    dialog.getBoundingClientRect = () => ({ left: 100, right: 600, top: 50, bottom: 800 });
+    fireEvent.click(dialog, { clientX: 300, clientY: 300 });
+    expect(all.closeDialog).not.toHaveBeenCalled();
+    fireEvent.click(dialog, { clientX: 20, clientY: 300 });
     expect(all.closeDialog).toHaveBeenCalled();
     // Let the lazily loaded plate options settle before unmounting.
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
