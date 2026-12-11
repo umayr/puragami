@@ -194,7 +194,7 @@ function RearLabels({ panel }) {
     </mesh>
   );
 }
-const Scene = forwardRef(function Scene(
+export const Scene = forwardRef(function Scene(
   { project, panel, onSelect, selectedId, cameraMode, fitToken, onReady },
   ref,
 ) {
@@ -257,7 +257,7 @@ const Scene = forwardRef(function Scene(
     </>
   );
 });
-class SceneBoundary extends Component {
+export class SceneBoundary extends Component {
   state = { error: false };
   static getDerivedStateFromError() {
     return { error: true };

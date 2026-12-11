@@ -118,6 +118,51 @@ describe('design panels', () => {
   });
 });
 
+describe('panel actions', () => {
+  it.each([
+    [ShapePanel, 'shape', 'shape'],
+    [PatternPanel, 'pattern', 'field'],
+    [LayoutPanel, 'layout', 'layout'],
+  ])('%o randomizes and resets its own group', (Panel, title, group) => {
+    const props = panelProps(createDefaultProject());
+    render(h(Panel, props));
+    fireEvent.click(screen.getByRole('button', { name: `Randomize ${title}` }));
+    expect(props.spies.randomize).toHaveBeenCalledWith(group);
+    fireEvent.click(screen.getByRole('button', { name: `Reset ${title}` }));
+    expect(props.spies.replace.mock.lastCall[0][group]).toEqual(createDefaultProject()[group]);
+  });
+
+  it('pattern panel loads height maps and sets height bands', () => {
+    const p = createDefaultProject();
+    p.field.type = 'height-map';
+    const props = panelProps(p);
+    render(h(PatternPanel, props));
+    const file = new File(['x'], 'h.png');
+    fireEvent.change(screen.getByLabelText('Load height map image'), { target: { files: [file] } });
+    expect(props.actions.importStencil).toHaveBeenCalledWith(expect.anything(), true);
+    fireEvent.change(screen.getByLabelText('Height bands'), { target: { value: '6' } });
+    expect(props.spies.update).toHaveBeenCalledWith('field', 'levels', 6);
+  });
+
+  it('scene and project settings edit the view and title', () => {
+    const props = panelProps(createDefaultProject());
+    render(h(ProjectSettings, props));
+    fireEvent.click(screen.getByRole('button', { name: 'Randomize scene' }));
+    expect(props.spies.randomize).toHaveBeenCalledWith('view');
+    fireEvent.click(screen.getByRole('button', { name: 'Reset scene' }));
+    expect(props.spies.replace.mock.lastCall[0].view).toEqual(createDefaultProject().view);
+    fireEvent.change(screen.getByLabelText(/Background/), { target: { value: '#123456' } });
+    expect(props.spies.update).toHaveBeenCalledWith('view', 'background', '#123456');
+    const title = screen.getByLabelText('Project title');
+    fireEvent.focus(title);
+    fireEvent.change(title, { target: { value: 'Renamed' } });
+    fireEvent.blur(title);
+    expect(props.spies.update).toHaveBeenCalledWith(null, 'title', 'Renamed');
+    expect(props.actions.beginEdit).toHaveBeenCalled();
+    expect(props.actions.endEdit).toHaveBeenCalled();
+  });
+});
+
 describe('editor header', () => {
   const headerProps = (extra = {}) => ({
     mobile: false,
@@ -148,6 +193,11 @@ describe('editor header', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Share design' }));
     fireEvent.click(screen.getByRole('button', { name: 'Export parts' }));
     fireEvent.click(screen.getByRole('button', { name: 'Open controls' }));
+    const picker = screen.getByLabelText('Open project file');
+    picker.click = vi.fn();
+    props.fileRef.current = picker;
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(picker.click).toHaveBeenCalled();
     expect(props.undo).toHaveBeenCalled();
     expect(props.openShare).toHaveBeenCalled();
     expect(props.setDialog).toHaveBeenCalledWith(true);
