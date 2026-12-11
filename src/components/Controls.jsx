@@ -1,15 +1,34 @@
 import styles from '../editor/Editor.module.css';
-import { useId, useState } from 'react';
+import { createContext, useContext, useId, useState } from 'react';
 import { Dices } from 'lucide-react';
 import { lengthControl, useUnits } from '../editor/units.js';
 
+// Inside a SectionGroup only one section is open at a time, keeping the sidebar short.
+const SectionGroupContext = createContext(null);
+
+export function SectionGroup({ initial, children }) {
+  const [openTitle, setOpenTitle] = useState(initial);
+  return (
+    <SectionGroupContext.Provider value={{ openTitle, setOpenTitle }}>
+      {children}
+    </SectionGroupContext.Provider>
+  );
+}
+
 export function Section({ title, children, defaultOpen = true, onReset, onRandomize }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const group = useContext(SectionGroupContext);
+  const [ownOpen, setOwnOpen] = useState(defaultOpen);
+  const open = group ? group.openTitle === title : ownOpen;
+  const toggle = (next) => {
+    if (!group) return setOwnOpen(next);
+    if (next) group.setOpenTitle(title);
+    else if (group.openTitle === title) group.setOpenTitle(null);
+  };
   return (
     <details
       className={styles.section}
       open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
+      onToggle={(event) => toggle(event.currentTarget.open)}
     >
       <summary>
         <span>{title}</span>

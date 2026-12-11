@@ -63,6 +63,7 @@ test('unreadable spool library stays intact until confirmed reset', async ({ pag
   const key = 'puragami.own-filaments.v1',
     raw = '[{"name":"unreadable entry"}]';
   await page.evaluate(([key, raw]) => localStorage.setItem(key, raw), [key, raw]);
+  await openSection(page, 'Palette');
   await page.getByRole('button', { name: 'Match filament colours' }).click();
   await page.getByLabel('Filament source').selectOption('own');
   await page.getByText('Manage my spools (0)').click();
@@ -79,6 +80,7 @@ test('unreadable spool library stays intact until confirmed reset', async ({ pag
   await expect(page.getByRole('button', { name: 'Save spool locally' })).toBeEnabled();
   // The original remains available as a backup; reopening reads the committed empty IDB library.
   await page.getByRole('button', { name: 'Hide filament palette' }).click();
+  await openSection(page, 'Palette');
   await page.getByRole('button', { name: 'Match filament colours' }).click();
   await page.getByLabel('Filament source').selectOption('own');
   await page.getByText('Manage my spools (0)').click();

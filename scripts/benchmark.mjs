@@ -120,6 +120,8 @@ try {
     await page.getByRole('spinbutton', { name: `${label} value`, exact: true }).blur();
   }
   await page.getByText('Preview ready', { exact: true }).waitFor();
+  // Rows and columns are in Layout (open on load); open Shape for the height edits.
+  await page.locator('summary').filter({ hasText: 'Shape' }).click();
   const timings = [];
   for (let i = 0; i < 8; i++) {
     const start = performance.now();
@@ -139,6 +141,8 @@ try {
     p95Ms: timings.at(-1),
     includes: 'Playwright input overhead and two animation frames; software renderer',
   };
+  // Preset palettes live in the Palette section; the sidebar keeps one section open.
+  await page.locator('summary').filter({ hasText: 'Palette' }).click();
   const palette = page.getByRole('button', { name: 'Use Ocean palette' });
   await palette.scrollIntoViewIfNeeded();
   const before = await page.evaluate(() => ({ ...window.__glMetrics }));

@@ -25,6 +25,7 @@ test('magnet pockets are configured in the print profile and reported in the pac
   ).toBeVisible();
   await openSection(page, 'Shape');
   await setNumber(page, 'Base thickness', 3);
+  await openSection(page, 'Print profile');
   await expect(page.getByText(/at least 2\.8 mm\s*\. Print one test part/)).toBeVisible();
   await ready(page);
 

@@ -10,6 +10,7 @@ test('inches change displayed design sizes only and persist on this device', asy
   await openSection(page, 'Project settings');
   await page.getByLabel('Display units', { exact: true }).selectOption('in');
   await expect(hud).toContainText('24.37 × 24.37 in');
+  await openSection(page, 'Layout');
   await expect(page.getByRole('spinbutton', { name: 'Tile size value' })).toHaveValue('1.181');
   // Printer settings stay in millimetres, like slicers.
   await openSection(page, 'Print profile');

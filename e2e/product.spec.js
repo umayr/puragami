@@ -49,6 +49,7 @@ test('design, share, save and fabricate a relief from the showcase', async ({
     await setNumber(page, 'Cell seed', 927);
     await expect(page.getByLabel('Shape', { exact: true })).toHaveValue('flared');
     await setNumber(page, 'Rim tilt', 0.5);
+    await openSection(page, 'Pattern');
     await page.getByLabel('Pattern', { exact: true }).selectOption('height-map');
     await page.getByLabel('Load height map image').setInputFiles(await heightMap(page));
     await page.getByLabel('Height bands').selectOption('6');
@@ -58,6 +59,7 @@ test('design, share, save and fabricate a relief from the showcase', async ({
   });
 
   await test.step('match filament, save a private spool, and change colour distribution', async () => {
+    await openSection(page, 'Palette');
     await button('Match filament colours').click();
     await expect(page.getByText(/nominal swatches from/)).toBeVisible();
     await page.getByLabel('Make', { exact: true }).selectOption('Bambu Lab');

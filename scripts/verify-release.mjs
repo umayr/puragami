@@ -93,6 +93,8 @@ try {
   await card.click();
   await page.getByText('Preview ready', { exact: true }).waitFor();
   assert.match(await policy.getAttribute('content'), /script-src 'self';/);
+  // The sidebar keeps one section open; the filament picker lives in Palette.
+  await page.locator('summary').filter({ hasText: 'Palette' }).click();
   await page.getByRole('button', { name: 'Match filament colours' }).click();
   await page.getByText(/nominal swatches from/).waitFor();
   assert.deepEqual(failures, []);
