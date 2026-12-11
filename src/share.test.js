@@ -1,6 +1,12 @@
+import { deflateSync } from 'fflate';
 import { describe, expect, it } from 'vite-plus/test';
-import { createDefaultProject } from './engine/project.js';
+import { createDefaultProject, validateProject } from './engine/project.js';
 import { decodeDesignHash, encodeDesignHash } from './share.js';
+
+const base64url = (bytes) =>
+  Buffer.from(bytes).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const legacyHash = (project) =>
+  `#design=v1.${base64url(new TextEncoder().encode(JSON.stringify(validateProject(project))))}`;
 
 describe('design share codec', () => {
   it('round trips canonical Unicode project data and a 48x48 stencil stably', () => {
@@ -11,7 +17,7 @@ describe('design share codec', () => {
     project.layout.columns = 48;
     project.layout.stencil = '01'.repeat((48 * 48) / 2);
     const hash = encodeDesignHash(project);
-    expect(hash).toMatch(/^#design=v1\.[A-Za-z0-9_-]+$/);
+    expect(hash).toMatch(/^#design=v2\.[A-Za-z0-9_-]+$/);
     expect(decodeDesignHash(hash).layout.stencil).toBe(project.layout.stencil);
     expect(encodeDesignHash(decodeDesignHash(hash))).toBe(hash);
   });
@@ -36,6 +42,7 @@ describe('design share codec', () => {
 
   it('rejects bad versions, malformed/padded tokens and invalid JSON or project schemas', () => {
     for (const hash of [
+      '#design=v3.abc',
       '#design=v2.abc',
       '#design=v1.a',
       '#design=v1.!!!!',
@@ -56,5 +63,30 @@ describe('design share codec', () => {
     const hash = encodeDesignHash(createDefaultProject());
     expect(() => decodeDesignHash(hash.slice(0, -4))).toThrow();
     expect(() => decodeDesignHash(`#design=v1.${'A'.repeat(8193)}`)).toThrow(/too large/i);
+  });
+
+  it('keeps reading v1 links and writes much shorter v2 links', () => {
+    const project = createDefaultProject();
+    project.layout.silhouette = 'stencil';
+    project.layout.rows = 48;
+    project.layout.columns = 48;
+    project.layout.stencil = '0011'.repeat((48 * 48) / 4);
+    const v1 = legacyHash(project),
+      v2 = encodeDesignHash(project);
+    expect(decodeDesignHash(v1)).toEqual(decodeDesignHash(v2));
+    expect(v2.length).toBeLessThan(v1.length / 3);
+    const plain = createDefaultProject();
+    expect(encodeDesignHash(plain).length).toBeLessThan(legacyHash(plain).length * 0.6);
+  });
+
+  it('rejects v2 links that are truncated, corrupt or inflate beyond 1 MiB', () => {
+    const hash = encodeDesignHash(createDefaultProject());
+    expect(() => decodeDesignHash(hash.slice(0, -8))).toThrow(/incomplete|corrupted|encoding/i);
+    expect(() => decodeDesignHash(`#design=v2.${base64url([0xff, 0xff, 0xff, 0xff])}`)).toThrow(
+      /corrupted|incomplete/i,
+    );
+    const bomb = base64url(deflateSync(new Uint8Array(2 * 1048576), { level: 9 }));
+    expect(bomb.length).toBeLessThan(8192);
+    expect(() => decodeDesignHash(`#design=v2.${bomb}`)).toThrow(/1 MiB/);
   });
 });

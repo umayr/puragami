@@ -1,7 +1,10 @@
+import { deflateSync, Inflate } from 'fflate';
 import { validateProject } from './engine/project.js';
 
 const PREFIX = '#design=';
 const MAX_TOKEN_LENGTH = 8192;
+// Same ceiling as project files; bounds what a crafted link can inflate to.
+const MAX_JSON_BYTES = 1048576;
 const encoder = new TextEncoder();
 
 function encodeBytes(bytes) {
@@ -29,6 +32,32 @@ function decodeBytes(token) {
   return bytes;
 }
 
+function inflateBounded(bytes) {
+  const chunks = [];
+  let total = 0,
+    done = false;
+  const inflater = new Inflate((chunk, final) => {
+    total += chunk.length;
+    if (total > MAX_JSON_BYTES) throw new Error('Design link expands beyond 1 MiB.');
+    chunks.push(chunk);
+    done ||= final;
+  });
+  try {
+    inflater.push(bytes, true);
+  } catch (error) {
+    if (/1 MiB/.test(error.message)) throw error;
+    throw new Error('Design link data is corrupted.');
+  }
+  if (!done) throw new Error('Design link data is incomplete.');
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
+}
+
 function canonical(project) {
   try {
     return validateProject(project);
@@ -44,24 +73,28 @@ export function encodeDesignHash(project) {
   const anchor = design.palette.anchor.field;
   if (design.palette.mode !== 'height' || anchor.type !== 'height-map') anchor.heightMap = '';
   design.palette.spools = design.palette.spools.map((id) => (id?.startsWith('own:') ? null : id));
-  const json = JSON.stringify(design);
-  const token = encodeBytes(encoder.encode(json));
+  // v2 links are raw-deflated JSON; v1 (plain JSON) links remain readable.
+  const token = encodeBytes(deflateSync(encoder.encode(JSON.stringify(design)), { level: 9 }));
   if (token.length > MAX_TOKEN_LENGTH)
     throw new Error('Design is too large to share (maximum link size is 8192 characters).');
-  return `${PREFIX}v1.${token}`;
+  return `${PREFIX}v2.${token}`;
 }
 
 export function decodeDesignHash(hash) {
   if (typeof hash !== 'string' || !hash.startsWith(PREFIX)) return null;
   const encoded = hash.slice(PREFIX.length);
-  if (!encoded.startsWith('v1.')) throw new Error('Unsupported design link version.');
+  const version = encoded.slice(0, 3);
+  if (version !== 'v1.' && version !== 'v2.') throw new Error('Unsupported design link version.');
   const token = encoded.slice(3);
   if (token.length > MAX_TOKEN_LENGTH)
     throw new Error('Design link is too large (maximum is 8192 characters).');
   if (!token) throw new Error('Design link encoding is invalid.');
   let text;
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(decodeBytes(token));
+    const bytes = decodeBytes(token);
+    text = new TextDecoder('utf-8', { fatal: true }).decode(
+      version === 'v2.' ? inflateBounded(bytes) : bytes,
+    );
   } catch (error) {
     if (error instanceof TypeError || error instanceof URIError)
       throw new Error('Design link contains invalid UTF-8.');
