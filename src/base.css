@@ -30,6 +30,17 @@ button:disabled {
   cursor: not-allowed;
 }
 
+a {
+  color: #94492f;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+a:hover {
+  color: #6e3220;
+}
+
+a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
