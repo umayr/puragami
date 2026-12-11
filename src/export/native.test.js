@@ -56,9 +56,14 @@ describe('native project exports', () => {
   it('reads expected settings only and applies Bambu keep-outs and Prusa bed origin', () => {
     const b = readNativeTemplate(bambu(), 'bambu'),
       p = readNativeTemplate(prusa(), 'prusa');
-    expect(() => readNativeTemplate(bambu({ vendor_extension: 'private' }), 'bambu')).toThrow(
-      /unsupported native/i,
+    // Unknown keys from newer slicers are reported and never exported.
+    const newer = readNativeTemplate(
+      bambu({ vendor_extension: 'private', zz_new_option: { nested: true } }),
+      'bambu',
     );
+    expect(newer.skippedSettings).toEqual(['vendor_extension', 'zz_new_option']);
+    expect(strFromU8(newer.settings)).not.toMatch(/vendor_extension|zz_new_option|private"/);
+    expect(b.skippedSettings).toEqual([]);
     expect(() => readNativeTemplate(bambu({ name: { private: 'text' } }), 'bambu')).toThrow(
       /nested/i,
     );
@@ -72,10 +77,10 @@ describe('native project exports', () => {
     expect(safe.machine_start_gcode).toBe('; trusted');
     const files = unzipSync(prusa()),
       key = 'Metadata/Slic3r_PE.config';
-    files[key] = strToU8(
-      strFromU8(files[key]) + '; unknown_extension = fixture\n'.replace('fixture\n', 'fixture\n'),
-    );
-    expect(() => readNativeTemplate(zipSync(files), 'prusa')).toThrow(/unsupported native/i);
+    files[key] = strToU8(strFromU8(files[key]) + '; unknown_extension = fixture\n');
+    const newerPrusa = readNativeTemplate(zipSync(files), 'prusa');
+    expect(newerPrusa.skippedSettings).toEqual(['unknown_extension']);
+    expect(strFromU8(newerPrusa.settings)).not.toContain('unknown_extension');
     expect(b.bed.keepOuts).toEqual([{ x: 0, y: 0, w: 18, h: 28 }]);
     expect(p.bed).toMatchObject({ originX: -20, originY: -5, bedX: 180, bedY: 180 });
     expect([b, p].map((t) => t.slots.length)).toEqual([2, 2]);

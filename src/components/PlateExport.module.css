@@ -61,6 +61,11 @@
   font-weight: 650;
 }
 
+.templateSkipped {
+  color: #8a4a2e;
+  overflow-wrap: anywhere;
+}
+
 .templateFile {
   overflow-wrap: anywhere;
 }

@@ -23,7 +23,7 @@ Local projects autosave in the browser. Wait for **Saved locally** before closin
 
 - **STL:** Download one tile from the part inspector, or use **Export parts** for numbered tiles and front/rear assembly maps.
 - **Portable 3MF:** Export packed plates without printer settings. Use this format when sharing geometry.
-- **Native 3MF:** Use a trusted, unsliced Bambu Studio or PrusaSlicer project as a template. The export retains supported printer settings, including custom G-code. Review them before printing or sharing.
+- **Native 3MF:** Use a trusted, unsliced Bambu Studio or PrusaSlicer project as a template. The export retains supported printer settings, including custom G-code; settings it does not recognise (for example, from a newer slicer) are left out and listed. Review them before printing or sharing.
 
 Puragami packs parts; it does not slice them or send them to a printer. Check clearances, supports and purge space in your slicer.
 

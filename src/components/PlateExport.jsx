@@ -126,6 +126,18 @@ export default function PlateExport({ project, ready, onExport }) {
               {template.slots.length !== 1 ? 's' : ''}
             </p>
           )}
+          {template?.skippedSettings?.length > 0 && (
+            <p className={featureStyles.templateSkipped} role="status">
+              {template.skippedSettings.length} setting
+              {template.skippedSettings.length !== 1 ? 's' : ''} not recognised (likely from a newer
+              slicer) {template.skippedSettings.length !== 1 ? 'were' : 'was'} left out; the slicer
+              will use its defaults: {template.skippedSettings.slice(0, 6).join(', ')}
+              {template.skippedSettings.length > 6
+                ? ` and ${template.skippedSettings.length - 6} more`
+                : ''}
+              .
+            </p>
+          )}
         </div>
       ) : (
         <p className={featureStyles.plateHelp}>

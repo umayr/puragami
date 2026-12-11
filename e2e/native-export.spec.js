@@ -36,6 +36,7 @@ test('optional native mixed plates use template filaments and download individua
         printable_height: 180,
         nozzle_diameter: ['0.4'],
         filament_settings_id: ['Terra PLA', 'Blue PLA'],
+        future_slicer_option: 'from a newer release',
       }),
     ),
     'Metadata/model_settings.config': strToU8('<config/>'),
@@ -63,6 +64,9 @@ test('optional native mixed plates use template filaments and download individua
   });
   await expect(page.getByText(/A1 mini E2E.*2 configured filament slots/)).toBeVisible();
   await expect(page.getByText('Template: a1-mini.3mf', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'not recognised' })).toContainText(
+    '1 setting not recognised (likely from a newer slicer) was left out; the slicer will use its defaults: future_slicer_option.',
+  );
   await page.getByLabel('Group plates', { exact: true }).selectOption('mixed');
   await expect(
     page.getByRole('button', { name: 'Download this plate', exact: true }),

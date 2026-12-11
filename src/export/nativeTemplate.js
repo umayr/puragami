@@ -17,7 +17,9 @@ const secret =
 const volatile =
   /^(?:filament_map(?:_\d+)?|filament_map_mode|ams_(?:mapping|slot|tray).*|bed_custom_(?:model|texture)|physical_printer(?:_settings_id|_name)?)$/i;
 const exec = /^post_process(?:$|_)/i;
-function allowedKey(vendor, key) {
+// Unknown keys (usually from a newer slicer release) are dropped, never exported,
+// and reported so the user knows the slicer will use its own defaults for them.
+function allowedKey(vendor, key, skipped) {
   if (
     secret.test(key) ||
     volatile.test(key) ||
@@ -25,8 +27,10 @@ function allowedKey(vendor, key) {
     /(?:^|_)notes?$|^(?:output_)?filename_format$/i.test(key)
   )
     return false;
-  if (!known[vendor].has(key))
-    throw Error('Unsupported native profile setting. Use portable 3MF instead.');
+  if (!known[vendor].has(key)) {
+    skipped.add(key);
+    return false;
+  }
   return true;
 }
 const display = (value) =>
@@ -81,14 +85,14 @@ function keepOuts(value, bed) {
   }
   return out;
 }
-function prusaSettings(text) {
+function prusaSettings(text, skipped) {
   const config = Object.create(null),
     kept = [];
   for (const line of text.split(/\r?\n/)) {
     const match = line.match(/^\s*(?:;\s*)?([a-z][a-z0-9_]*)\s*=\s*(.*?)\s*$/i);
     if (!match) continue;
     const [, key, value] = match;
-    if (!allowedKey('prusa', key)) continue;
+    if (!allowedKey('prusa', key, skipped)) continue;
     config[key] = value;
     kept.push(`; ${key} = ${value}`);
   }
@@ -135,6 +139,7 @@ export function readNativeTemplate(bytes, vendor) {
     );
   const text = new TextDecoder('utf-8', { fatal: true }).decode(settingsEntry);
   let config, settings, bed, printer, nozzles, slots;
+  const skipped = new Set();
   if (vendor === 'bambu') {
     try {
       config = JSON.parse(text);
@@ -157,7 +162,7 @@ export function readNativeTemplate(bytes, vendor) {
       JSON.stringify(
         Object.fromEntries(
           Object.entries(config).filter(([key, value]) => {
-            if (!allowedKey('bambu', key)) return false;
+            if (!allowedKey('bambu', key, skipped)) return false;
             if (![value].flat().every((v) => ['number', 'boolean', 'string'].includes(typeof v)))
               throw Error('Unsupported nested native profile setting.');
             return true;
@@ -166,7 +171,7 @@ export function readNativeTemplate(bytes, vendor) {
       ),
     );
   } else {
-    ({ config, settings } = prusaSettings(text));
+    ({ config, settings } = prusaSettings(text, skipped));
     if (config.printer_technology !== 'FFF')
       throw Error('Choose a PrusaSlicer FFF project, not an SLA project.');
     bed = rectangle(config.bed_shape);
@@ -199,5 +204,6 @@ export function readNativeTemplate(bytes, vendor) {
     printer,
     slots,
     nozzle: Math.max(...nozzles),
+    skippedSettings: [...skipped].sort(),
   };
 }
