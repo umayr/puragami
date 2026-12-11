@@ -147,7 +147,11 @@ export default function FilamentPicker({ palette, onApply }) {
       {catalog && source === 'catalog' && (
         <p className={styles.controlNote}>
           {catalog.info.swatches.toLocaleString()} nominal swatches from {catalog.info.brands}{' '}
-          makes. <a href="./filaments/source.json">Source and license</a>.
+          makes, via {catalog.info.source ?? 'the bundled catalog'} (
+          <a href="./filaments/LICENSE.txt" target="_blank" rel="noopener">
+            {catalog.info.license ?? 'license'} license
+          </a>
+          ).
         </p>
       )}
       <Select
